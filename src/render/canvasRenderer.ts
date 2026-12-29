@@ -535,7 +535,7 @@ export class CanvasRenderer {
 
       if (i < e.typedIndex) {
         ctx.fillStyle = '#3fb950'; // Clean typed emerald
-      } else if (i === e.typedIndex && (isLocked || i === 0)) {
+      } else if (i === e.typedIndex) {
         ctx.fillStyle = e.kind === 'risk' ? '#fde047' : '#ffffff';
         // Smooth caret underline on next expected key
         ctx.fillRect(cursorX, boxY + boxH - 4, Math.max(cw, 7), 2.5);

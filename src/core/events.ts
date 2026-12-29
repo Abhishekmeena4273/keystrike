@@ -20,7 +20,6 @@ export interface GameEvents {
   'enemy:spawn': { enemy: Enemy };
   'enemy:kill': { enemy: Enemy; breakdown: ScoreBreakdown; doubleKill: boolean };
   'enemy:hitCore': { enemy: Enemy; hpLeft: number };
-  'enemy:trimmed': { enemy: Enemy; lettersRemoved: number; killed: boolean; source: string };
   'command:mode': { active: boolean; buffer: string };
   'command:cast': { id: CommandId; level: number; label: string };
   'command:fail': { reason: string };

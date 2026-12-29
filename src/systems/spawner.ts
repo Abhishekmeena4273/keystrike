@@ -63,11 +63,12 @@ export class WaveSpawner {
     const furthestOrder = opts.activeEnemies
       .slice()
       .sort((a, b) => b.distance - a.distance)
-      .map((e) => e.word[0]?.toLowerCase() ?? '')
+      .map((e) => e.word[e.typedIndex]?.toLowerCase() ?? '')
       .filter(Boolean);
 
     for (const e of opts.activeEnemies) {
-      if (e.word.length > 0) activeFirst.add(e.word[0].toLowerCase());
+      const nextChar = e.word[e.typedIndex];
+      if (nextChar) activeFirst.add(nextChar.toLowerCase());
     }
 
     const kind = opts.forceKind ?? this.rollEnemyKind(opts.sector, opts.waveInSector, opts.perks);

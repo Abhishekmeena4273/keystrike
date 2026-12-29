@@ -128,20 +128,11 @@ export const PERKS: readonly PerkDef[] = [
 
   // PROC / TACTICAL
   {
-    id: 'splash_ink',
-    name: 'Splash Ink',
-    rarity: 'common',
-    tag: 'PROC',
-    description: 'Clean kills clip 1 letter off the closest enemy.',
-    stackable: true,
-    maxStacks: 2,
-  },
-  {
     id: 'echo_chamber',
     name: 'Echo Chamber',
     rarity: 'rare',
     tag: 'PROC',
-    description: 'Every 5th kill fires a free mini-ZAP bolt.',
+    description: 'Every 5th kill blasts & stuns the closest threat back.',
     stackable: false,
   },
   {

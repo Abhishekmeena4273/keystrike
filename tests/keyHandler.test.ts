@@ -56,6 +56,40 @@ describe('keyHandler & hardcore typo risk mechanics', () => {
     expect(nova.cooldownLeft).toBeGreaterThan(0);
   });
 
+  it('keeps full word length when casting /nova (never shortens words)', () => {
+    const engine = new GameEngine(undefined, { seed: 'FULL-WORD-TEST' });
+    engine.startNewRun('FULL-WORD-TEST');
+    const before = engine.enemies.map((e) => ({ id: e.id, word: e.word, typedIndex: e.typedIndex }));
+
+    handleKeyInput(engine, { key: '/' });
+    for (const ch of 'nova') handleKeyInput(engine, { key: ch });
+
+    for (const b of before) {
+      const after = engine.enemies.find((e) => e.id === b.id);
+      if (after) {
+        expect(after.word).toBe(b.word);
+        expect(after.typedIndex).toBe(b.typedIndex);
+        expect(after.stunTimer).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('locks onto the next untyped letter if a word is unlocked mid-way', () => {
+    const engine = new GameEngine(undefined, { seed: 'CLIP-LOCK-TEST' });
+    engine.startNewRun('CLIP-LOCK-TEST');
+    const target = engine.enemies[0];
+    // Simulate /nova or auto-weapon clipping the first letter while unlocked
+    target.typedIndex = 1;
+    engine.lockedEnemyId = null;
+
+    const nextUntyped = target.word[1];
+    handleKeyInput(engine, { key: nextUntyped });
+
+    expect(engine.lockedEnemyId).toBe(target.id);
+    expect(target.typedIndex).toBe(2);
+    expect(engine.stats.typos).toBe(0);
+  });
+
   it('handles Tab+Enter instant restart and cancels cleanly on other keys', () => {
     const engine = new GameEngine(undefined, { seed: 'RESTART-TEST' });
     engine.startNewRun('RESTART-TEST');

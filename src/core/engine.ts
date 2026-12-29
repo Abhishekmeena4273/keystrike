@@ -550,7 +550,8 @@ export class GameEngine {
 
   private executeCommandEffect(cmd: ActiveCommandState): void {
     if (cmd.id === 'nova') {
-      const clip = cmd.level;
+      const push = 0.24 + (cmd.level - 1) * 0.06;
+      const stun = 0.6 + cmd.level * 0.6;
       this.shakeMag = Math.max(this.shakeMag, 9);
       this.bus.emit('fx:shockwave', { color: '#38bdf8', maxRadius: 0.95 });
       this.bus.emit('toast', { text: '/NOVA!', color: '#38bdf8' });
@@ -561,13 +562,10 @@ export class GameEngine {
           this.removeEnemy(e.id);
           continue;
         }
-        e.distance = Math.min(0.95, e.distance + (e.kind === 'boss' ? 0.08 : 0.22));
-        e.stunTimer = Math.max(e.stunTimer, 0.7);
-        if (!e.isShielded) {
-          this.trimEnemyLetters(e, clip, '/NOVA');
-        }
+        e.distance = Math.min(0.95, e.distance + (e.kind === 'boss' ? 0.1 : push));
+        e.stunTimer = Math.max(e.stunTimer, stun);
+        e.flashTimer = Math.max(e.flashTimer, 0.16);
       }
-      this.checkMimicShield();
     } else if (cmd.id === 'ice') {
       const dur = cmd.level === 1 ? 4.0 : cmd.level === 2 ? 5.5 : 7.0;
       this.iceTimer = Math.max(this.iceTimer, dur);
@@ -580,9 +578,13 @@ export class GameEngine {
         .sort((a, b) => a.distance - b.distance)
         .slice(0, count);
       if (targets.length === 0) {
-        // Fallback: clip boss letters!
-        const boss = this.enemies.find((e) => e.kind === 'boss' && !e.isShielded);
-        if (boss) this.trimEnemyLetters(boss, 2 + cmd.level, '/ZAP');
+        const boss = this.enemies.find((e) => e.kind === 'boss');
+        if (boss) {
+          boss.distance = Math.min(0.9, boss.distance + 0.12);
+          boss.stunTimer = Math.max(boss.stunTimer, 1.5 + cmd.level);
+          boss.flashTimer = Math.max(boss.flashTimer, 0.2);
+          this.bus.emit('weapon:fire', { id: 'coil', targets: [boss] });
+        }
       } else {
         for (const t of targets) {
           this.killEnemy(t, false, '/ZAP');
@@ -592,11 +594,19 @@ export class GameEngine {
       this.bus.emit('toast', { text: `/ZAP x${Math.max(1, targets.length)}`, color: '#a78bfa' });
       this.checkMimicShield();
     } else if (cmd.id === 'echo') {
-      const target = this.getLockedEnemy() ?? this.enemies.filter((e) => !e.isShielded && e.kind !== 'decoy').sort((a, b) => a.distance - b.distance)[0];
-      if (target) {
-        const n = cmd.level === 1 ? 3 : cmd.level === 2 ? 4 : 5;
-        this.trimEnemyLetters(target, n, '/ECHO');
-        this.bus.emit('toast', { text: `/ECHO -${n}`, color: '#38bdf8' });
+      const targets = this.enemies
+        .filter((e) => e.kind !== 'decoy')
+        .sort((a, b) => a.distance - b.distance)
+        .slice(0, cmd.level);
+      const stun = 1.5 + cmd.level;
+      for (const t of targets) {
+        t.distance = Math.min(0.95, t.distance + (t.kind === 'boss' ? 0.1 : 0.22));
+        t.stunTimer = Math.max(t.stunTimer, stun);
+        t.flashTimer = Math.max(t.flashTimer, 0.18);
+      }
+      if (targets.length > 0) {
+        this.bus.emit('weapon:fire', { id: 'sentry', targets });
+        this.bus.emit('toast', { text: `/ECHO STUN ${stun}s`, color: '#38bdf8' });
       }
     } else if (cmd.id === 'over') {
       const dur = cmd.level === 1 ? 6 : cmd.level === 2 ? 8 : 10;
@@ -631,7 +641,7 @@ export class GameEngine {
       // Acquire new target: prefer non-decoy non-shielded matches, closest first
       const lower = rawKey.toLowerCase();
       const matching = this.enemies
-        .filter((e) => !e.isShielded && e.word.length > 0 && e.word[0].toLowerCase() === lower)
+        .filter((e) => !e.isShielded && e.typedIndex < e.word.length && e.word[e.typedIndex].toLowerCase() === lower)
         .sort((a, b) => {
           if (a.kind === 'decoy' && b.kind !== 'decoy') return 1;
           if (b.kind === 'decoy' && a.kind !== 'decoy') return -1;
@@ -847,7 +857,7 @@ export class GameEngine {
       this.lockedEnemyId = null;
       this.spawnRegularEnemy('grunt', true);
       this.spawnRegularEnemy('grunt', true);
-      this.bus.emit('toast', { text: 'SHIELDED! Clear minions or /nova!', color: '#f59e0b' });
+      this.bus.emit('toast', { text: 'SHIELDED! Clear minions first!', color: '#f59e0b' });
     }
 
     this.bus.emit('boss:phase', {
@@ -902,15 +912,6 @@ export class GameEngine {
       }
     }
 
-    // Splash Ink perk: clean kill clips 1 letter off closest enemy
-    const splash = this.perks['splash_ink'] ?? 0;
-    if (splash > 0 && !enemy.hadTypo) {
-      const closest = this.enemies
-        .filter((e) => e.kind !== 'decoy' && !e.isShielded)
-        .sort((a, b) => a.distance - b.distance)[0];
-      if (closest) this.trimEnemyLetters(closest, splash, 'SPLASH');
-    }
-
     // Twin-Key perk: double letters push nearby enemies back
     if ((this.perks['twin_key'] ?? 0) > 0 && hasDoubleLetter(enemy.word)) {
       for (const other of this.enemies) {
@@ -918,14 +919,18 @@ export class GameEngine {
       }
     }
 
-    // Echo Chamber perk: every 5th kill fires free mini-ZAP
+    // Echo Chamber perk: every 5th kill blasts & stuns the closest threat back
     if ((this.perks['echo_chamber'] ?? 0) > 0) {
       this.killCountForEcho += 1;
       if (this.killCountForEcho >= 5) {
         this.killCountForEcho = 0;
-        const target = this.enemies.find((e) => e.kind !== 'boss' && e.kind !== 'decoy' && !e.isShielded);
+        const target = this.enemies
+          .filter((e) => e.kind !== 'decoy')
+          .sort((a, b) => a.distance - b.distance)[0];
         if (target) {
-          this.trimEnemyLetters(target, 2, 'ECHO');
+          target.distance = Math.min(0.95, target.distance + (target.kind === 'boss' ? 0.08 : 0.22));
+          target.stunTimer = Math.max(target.stunTimer, 1.2);
+          target.flashTimer = Math.max(target.flashTimer, 0.16);
           this.bus.emit('weapon:fire', { id: 'coil', targets: [target] });
         }
       }
@@ -973,22 +978,6 @@ export class GameEngine {
     }
   }
 
-  private trimEnemyLetters(enemy: Enemy, count: number, source: string): void {
-    if (enemy.isShielded || count <= 0) return;
-    if (!this.enemies.some((e) => e.id === enemy.id)) return;
-    enemy.typedIndex = Math.min(enemy.word.length, enemy.typedIndex + count);
-    enemy.flashTimer = 0.16;
-    const finished = enemy.typedIndex >= enemy.word.length;
-    this.bus.emit('enemy:trimmed', { enemy, lettersRemoved: count, killed: finished, source });
-    if (finished) {
-      if (enemy.kind === 'boss') {
-        this.advanceBossPhase(enemy);
-      } else {
-        this.killEnemy(enemy, false, source);
-      }
-    }
-  }
-
   private applyWeaponResults(
     events: ReturnType<WeaponsSystem['onKill']>
   ): void {
@@ -999,8 +988,9 @@ export class GameEngine {
         if (ev.result.knockback > 0 && t.kind !== 'boss') {
           t.distance = Math.min(0.95, t.distance + ev.result.knockback);
         }
-        if (ev.result.lettersRemoved > 0 && !t.isShielded) {
-          this.trimEnemyLetters(t, ev.result.lettersRemoved, ev.weapon.id);
+        if (ev.result.stunSec > 0) {
+          t.stunTimer = Math.max(t.stunTimer, ev.result.stunSec);
+          t.flashTimer = Math.max(t.flashTimer, 0.14);
         }
       }
     }

@@ -3,8 +3,8 @@ import type { ActiveWeaponState, Enemy } from '../core/types';
 export interface WeaponTriggerResult {
   fired: boolean;
   targets: Enemy[];
-  lettersRemoved: number;
   knockback: number;
+  stunSec: number;
 }
 
 export class WeaponsSystem {
@@ -24,7 +24,12 @@ export class WeaponsSystem {
           sentry.pulseTimer = 0.4;
           out.push({
             weapon: sentry,
-            result: { fired: true, targets: [target], lettersRemoved: 1, knockback: 0.04 },
+            result: {
+              fired: true,
+              targets: [target],
+              knockback: 0.1 + sentry.level * 0.03,
+              stunSec: 0.5 + sentry.level * 0.2,
+            },
           });
         }
       }
@@ -55,8 +60,8 @@ export class WeaponsSystem {
             result: {
               fired: true,
               targets: close,
-              lettersRemoved: blade.level >= 2 ? 1 : 0,
-              knockback: 0.14 + blade.level * 0.03,
+              knockback: 0.16 + blade.level * 0.04,
+              stunSec: 0.45 + blade.level * 0.2,
             },
           });
         }
@@ -77,8 +82,8 @@ export class WeaponsSystem {
           result: {
             fired: true,
             targets: candidates,
-            lettersRemoved: coil.level === 3 ? 2 : 1,
-            knockback: 0.03,
+            knockback: 0.08 + coil.level * 0.03,
+            stunSec: 0.8 + coil.level * 0.3,
           },
         });
       }
@@ -116,8 +121,8 @@ export class WeaponsSystem {
             result: {
               fired: true,
               targets: pool,
-              lettersRemoved: 1,
-              knockback: 0.16,
+              knockback: 0.18 + mortar.level * 0.04,
+              stunSec: 0.9 + mortar.level * 0.35,
             },
           });
         }

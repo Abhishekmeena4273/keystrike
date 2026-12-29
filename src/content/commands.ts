@@ -5,7 +5,10 @@ export const COMMANDS: readonly CommandDef[] = [
     id: 'nova',
     keyword: 'nova',
     name: 'Shock Nova',
-    description: (lv) => `Push all enemies back & clip ${lv} letter${lv > 1 ? 's' : ''} off each.`,
+    description: (lv) => {
+      const stun = lv === 1 ? '1.2s' : lv === 2 ? '1.8s' : '2.4s';
+      return `Blast all enemies back & stun them for ${stun} (clears decoys).`;
+    },
     baseCooldown: 16,
     baseCost: 40,
     upgradeCosts: [45, 75],
@@ -37,10 +40,10 @@ export const COMMANDS: readonly CommandDef[] = [
   {
     id: 'echo',
     keyword: 'echo',
-    name: 'Echo Slice',
+    name: 'Stasis Pulse',
     description: (lv) => {
-      const n = lv === 1 ? 3 : lv === 2 ? 4 : 5;
-      return `Clear ${n} letters off locked target${lv >= 2 ? ' (+clean bonus)' : ''}.`;
+      const dur = lv === 1 ? '2.5s' : lv === 2 ? '3.5s' : '4.5s';
+      return `Shove & stun ${lv} closest threat${lv > 1 ? 's' : ''} for ${dur}.`;
     },
     baseCooldown: 12,
     baseCost: 35,
