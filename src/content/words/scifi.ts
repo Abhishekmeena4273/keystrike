@@ -1,0 +1,57 @@
+export const SCIFI_TIER_1: readonly string[] = [
+  'air', 'arc', 'beam', 'bolt', 'cell', 'chip', 'core', 'cryo', 'cube', 'dark',
+  'data', 'dock', 'dome', 'dock', 'echo', 'edge', 'flux', 'fuel', 'fuse', 'gate',
+  'glow', 'grid', 'gyro', 'halo', 'helm', 'hull', 'ions', 'jets', 'kilo', 'laser',
+  'lens', 'link', 'lock', 'mars', 'mass', 'mech', 'mesh', 'mode', 'moon', 'nano',
+  'neon', 'node', 'nova', 'nuke', 'null', 'omni', 'orbit', 'pico', 'ping', 'pod',
+  'port', 'pulse', 'quad', 'rail', 'rays', 'rift', 'ring', 'scan', 'ship', 'slot',
+  'star', 'suit', 'sync', 'tech', 'tera', 'trek', 'tube', 'unit', 'vent', 'volt',
+  'void', 'warp', 'wave', 'wire', 'xray', 'zero', 'zone',
+];
+
+export const SCIFI_TIER_2: readonly string[] = [
+  'aether', 'airlock', 'android', 'anomaly', 'antenna', 'aperture', 'apollo',
+  'asteroid', 'aurora', 'beacon', 'binary', 'biotech', 'blaster', 'booster',
+  'bridge', 'bunker', 'capacitor', 'capsule', 'carrier', 'celestial', 'chrome',
+  'cipher', 'circuit', 'citadel', 'cloaked', 'cluster', 'cobalt', 'cockpit',
+  'colony', 'combat', 'comet', 'command', 'comlink', 'console', 'coolant',
+  'corona', 'cortex', 'cosmic', 'cosmos', 'crater', 'cruiser', 'cyber', 'cyborg',
+  'daemon', 'debris', 'decrypt', 'deflector', 'delta', 'deploy', 'docking',
+  'doppler', 'drone', 'eclipse', 'ejector', 'empire', 'emitter', 'enclave',
+  'encoder', 'engine', 'entropy', 'escape', 'exosuit', 'fission', 'flight',
+  'fusion', 'galaxy', 'gamma', 'gateway', 'geodesic', 'gravity', 'hangar',
+  'hardlink', 'hazard', 'helix', 'holodeck', 'horizon', 'hybrid', 'hyper',
+  'ignite', 'impulse', 'injector', 'ionizer', 'isotope', 'jetpack', 'kepler',
+  'kinetic', 'lander', 'launch', 'liftoff', 'linear', 'lumen', 'lunar', 'magnet',
+  'matrix', 'mecha', 'memory', 'meteor', 'module', 'monolith', 'mutant', 'nanobot',
+  'nebula', 'neural', 'neutron', 'nexus', 'orbital', 'oxygen', 'parsec', 'payload',
+  'photon', 'pilot', 'planet', 'plasma', 'podBay', 'portal', 'positron', 'power',
+  'prism', 'probe', 'protocol', 'proton', 'pulsar', 'quantum', 'quasar', 'qubit',
+  'radar', 'radial', 'reactor', 'reentry', 'relay', 'replicant', 'rocket', 'rover',
+  'runway', 'salvage', 'scanner', 'sector', 'sensor', 'sentry', 'server', 'shield',
+  'shunt', 'shuttle', 'signal', 'silo', 'solar', 'sonar', 'sonic', 'space', 'spark',
+  'specter', 'sphere', 'spiral', 'starship', 'stasis', 'static', 'stellar', 'strobe',
+  'subspace', 'supernova', 'synapse', 'syntax', 'system', 'tachyon', 'target', 'tensor',
+  'tesla', 'tether', 'thermal', 'thruster', 'titanium', 'torpedo', 'tracer', 'tractor',
+  'transit', 'turbine', 'uplink', 'uranus', 'vacuum', 'valve', 'vector', 'veloce',
+  'vessel', 'viaduct', 'viscera', 'visor', 'voidship', 'voltage', 'vortex', 'voyager',
+  'warhead', 'warpcore', 'xenon', 'zephyr',
+];
+
+export const SCIFI_TIER_3: readonly string[] = [
+  'acceleration', 'afterburner', 'antimatter', 'apocalypse', 'astronaut', 'atmosphere',
+  'automation', 'biometric', 'blackhole', 'calibrator', 'centrifuge', 'chronosync',
+  'constellation', 'cryogenic', 'cybernetics', 'decompression', 'diagnostics',
+  'dimension', 'dysonSphere', 'electromagnet', 'exoskeleton', 'exoplanet', 'extrapolate',
+  'frequency', 'fusioncore', 'galactic', 'geostationary', 'gravimetric', 'holographic',
+  'hyperdrive', 'hyperspace', 'illumination', 'interstellar', 'ionosphere', 'lightspeed',
+  'magnetosphere', 'mainframe', 'megastructure', 'nanotechnology', 'navigation',
+  'neutrino', 'oscillator', 'overcharge', 'paradox', 'perimeter', 'perihelion',
+  'photonics', 'planetary', 'positronic', 'propulsion', 'protocore', 'quarantine',
+  'radiation', 'recalibration', 'relativistic', 'satellite', 'singularity', 'solarflare',
+  'spacecraft', 'spectrogram', 'stabilizer', 'stratosphere', 'subroutine', 'supercluster',
+  'telemetry', 'teleporter', 'terraforming', 'tesseract', 'thermodynamics', 'trajectory',
+  'transceiver', 'transmission', 'turbulence', 'ultraviolet', 'voidwalker', 'wormhole',
+];
+
+export const SCIFI_TIERS = [SCIFI_TIER_1, SCIFI_TIER_2, SCIFI_TIER_3, SCIFI_TIER_3] as const;

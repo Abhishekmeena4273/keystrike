@@ -1,0 +1,85 @@
+import type { CommandDef, CommandId } from '../core/types';
+
+export const COMMANDS: readonly CommandDef[] = [
+  {
+    id: 'nova',
+    keyword: 'nova',
+    name: 'Shock Nova',
+    description: (lv) => `Push all enemies back & clip ${lv} letter${lv > 1 ? 's' : ''} off each.`,
+    baseCooldown: 16,
+    baseCost: 40,
+    upgradeCosts: [45, 75],
+    maxLevel: 3,
+  },
+  {
+    id: 'ice',
+    keyword: 'ice',
+    name: 'Cryo Lock',
+    description: (lv) => {
+      const dur = lv === 1 ? '4s' : lv === 2 ? '5.5s' : '7s';
+      return `Freeze all threats for ${dur}${lv >= 2 ? ' (+30% score)' : ''}.`;
+    },
+    baseCooldown: 20,
+    baseCost: 45,
+    upgradeCosts: [50, 80],
+    maxLevel: 3,
+  },
+  {
+    id: 'zap',
+    keyword: 'zap',
+    name: 'Arc Zap',
+    description: (lv) => `Vaporize ${lv} closest non-boss threat${lv > 1 ? 's' : ''} instantly.`,
+    baseCooldown: 14,
+    baseCost: 50,
+    upgradeCosts: [55, 90],
+    maxLevel: 3,
+  },
+  {
+    id: 'echo',
+    keyword: 'echo',
+    name: 'Echo Slice',
+    description: (lv) => {
+      const n = lv === 1 ? 3 : lv === 2 ? 4 : 5;
+      return `Clear ${n} letters off locked target${lv >= 2 ? ' (+clean bonus)' : ''}.`;
+    },
+    baseCooldown: 12,
+    baseCost: 35,
+    upgradeCosts: [40, 65],
+    maxLevel: 3,
+  },
+  {
+    id: 'over',
+    keyword: 'over',
+    name: 'Overdrive',
+    description: (lv) => {
+      const dur = lv === 1 ? '6s' : lv === 2 ? '8s' : '10s';
+      const m = lv === 1 ? 'x2.0' : lv === 2 ? 'x2.25' : 'x2.5';
+      return `${dur}: ${m} score & immune to typo surges.`;
+    },
+    baseCooldown: 26,
+    baseCost: 60,
+    upgradeCosts: [65, 100],
+    maxLevel: 3,
+  },
+  {
+    id: 'heal',
+    keyword: 'heal',
+    name: 'Core Patch',
+    description: (lv) => `Restore +1 Core HP (1/wave)${lv >= 2 ? ' + knockback wave' : ''}.`,
+    baseCooldown: 0,
+    perWaveLimit: 1,
+    baseCost: 70,
+    upgradeCosts: [80, 120],
+    maxLevel: 3,
+  },
+];
+
+export const COMMAND_MAP: Record<CommandId, CommandDef> = Object.fromEntries(
+  COMMANDS.map((c) => [c.id, c])
+) as Record<CommandId, CommandDef>;
+
+export function getCommandCooldown(id: CommandId, level: number): number {
+  const def = COMMAND_MAP[id];
+  if (def.baseCooldown === 0) return 0;
+  return Math.max(6, Math.round(def.baseCooldown * Math.pow(0.84, level - 1) * 10) / 10);
+}
