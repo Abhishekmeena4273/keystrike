@@ -89,6 +89,31 @@ export class WeaponsSystem {
       }
     }
 
+    const rail = weapons.find((w) => w.id === 'rail');
+    if (rail) {
+      rail.counter += 1;
+      const req = rail.level === 1 ? 3 : 2;
+      if (rail.counter >= req) {
+        rail.counter = 0;
+        const targets = enemies
+          .filter((e) => e.id !== killed.id && e.kind !== 'decoy')
+          .sort((a, b) => a.distance - b.distance)
+          .slice(0, rail.level + 1);
+        if (targets.length > 0) {
+          rail.pulseTimer = 0.45;
+          out.push({
+            weapon: rail,
+            result: {
+              fired: true,
+              targets,
+              knockback: 0.14 + rail.level * 0.04,
+              stunSec: 0.65 + rail.level * 0.25,
+            },
+          });
+        }
+      }
+    }
+
     return out;
   }
 
@@ -128,6 +153,55 @@ export class WeaponsSystem {
         }
       }
     }
+
+    const drone = weapons.find((w) => w.id === 'drone');
+    if (drone) {
+      drone.counter += dt;
+      const cd = drone.level === 1 ? 6 : drone.level === 2 ? 4.5 : 3.5;
+      if (drone.counter >= cd) {
+        const fast = enemies
+          .filter((e) => e.kind !== 'decoy' && !e.isShielded)
+          .sort((a, b) => b.speed - a.speed || a.distance - b.distance)[0];
+        if (fast) {
+          drone.counter = 0;
+          drone.pulseTimer = 0.35;
+          out.push({
+            weapon: drone,
+            result: {
+              fired: true,
+              targets: [fast],
+              knockback: 0.1 + drone.level * 0.03,
+              stunSec: 0.9 + drone.level * 0.3,
+            },
+          });
+        }
+      }
+    }
+
+    const mines = weapons.find((w) => w.id === 'mines');
+    if (mines) {
+      mines.counter += dt;
+      const cd = mines.level === 1 ? 14 : mines.level === 2 ? 11 : 8;
+      if (mines.counter >= cd) {
+        const breacher = enemies.find(
+          (e) => e.kind !== 'decoy' && e.kind !== 'boss' && e.distance < 0.24
+        );
+        if (breacher) {
+          mines.counter = 0;
+          mines.pulseTimer = 0.5;
+          out.push({
+            weapon: mines,
+            result: {
+              fired: true,
+              targets: [breacher],
+              knockback: 0.35 + mines.level * 0.05,
+              stunSec: 1.1 + mines.level * 0.3,
+            },
+          });
+        }
+      }
+    }
+
     return out;
   }
 

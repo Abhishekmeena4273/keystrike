@@ -4,25 +4,82 @@ import { ENGLISH_TIERS } from './words/english';
 import { ARCADE_TIERS } from './words/arcade';
 import { SCIFI_TIERS } from './words/scifi';
 import { CODE_TIERS } from './words/code';
+import { GAMING_TIERS } from './words/gaming';
+import { QUOTES_TIERS } from './words/quotes';
 
-export const WORD_PACKS: Record<WordPackId, { label: string; desc: string; tiers: readonly (readonly string[])[] }> = {
+export const WORD_PACKS: Record<
+  WordPackId,
+  { label: string; desc: string; tiers: readonly (readonly string[])[] }
+> = {
   english: { label: 'ENGLISH 1K/5K', desc: 'Clean real-world frequency words', tiers: ENGLISH_TIERS },
   arcade: { label: 'ARCADE / MEME', desc: 'Punchy chaos & funny phrases', tiers: ARCADE_TIERS },
   scifi: { label: 'SCI-FI / CYBER', desc: 'Space, neural & reactor jargon', tiers: SCIFI_TIERS },
   code: { label: 'CODE / DEV', desc: 'Keywords, tokens & symbols', tiers: CODE_TIERS },
+  gaming: { label: 'GAMING / META', desc: 'Roguelite, FPS & esports lingo', tiers: GAMING_TIERS },
+  quotes: { label: 'QUOTES / FLOW', desc: 'Short phrases & palindrome gems', tiers: QUOTES_TIERS },
+  weak_keys: { label: 'WEAK-KEY DRILL', desc: 'Targets your most-missed keys', tiers: ENGLISH_TIERS },
+  custom: { label: 'CUSTOM PACK', desc: 'Your pasted words & phrases', tiers: ENGLISH_TIERS },
 };
 
-export const WORD_PACK_ORDER: readonly WordPackId[] = ['english', 'arcade', 'scifi', 'code'];
+export const WORD_PACK_ORDER: readonly WordPackId[] = [
+  'english',
+  'arcade',
+  'scifi',
+  'code',
+  'gaming',
+  'quotes',
+  'weak_keys',
+  'custom',
+];
+
+export const DEFAULT_CUSTOM_WORDS: readonly string[] = [
+  'alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot', 'golf', 'hotel',
+  'keystrike', 'keyboard', 'velocity', 'precision', 'marathon', 'synergy',
+  'overclock', 'terminal', 'compile', 'optimize', 'refactor', 'algorithm',
+];
 
 export class WordPicker {
   private recent: string[] = [];
   private readonly maxRecent = 28;
+  private weakKeyTargets: string[] = ['q', 'x', 'z', 'j', 'k'];
+  private customWords: string[] = [];
 
   constructor(private rng: SeededRng) {}
 
   setRng(rng: SeededRng): void {
     this.rng = rng;
     this.recent = [];
+  }
+
+  setWeakKeyTargets(keys: string[]): void {
+    const clean = keys
+      .map((k) => k.toLowerCase())
+      .filter((k) => k.length === 1 && /[a-z0-9]/.test(k));
+    if (clean.length > 0) {
+      this.weakKeyTargets = clean.slice(0, 6);
+    }
+  }
+
+  setCustomWords(words: string[]): void {
+    this.customWords = words
+      .map((w) => w.trim())
+      .filter((w) => w.length >= 2 && w.length <= 42);
+  }
+
+  private getTiersForPack(packId: WordPackId): readonly (readonly string[])[] {
+    if (packId === 'custom') {
+      const src = this.customWords.length >= 8 ? this.customWords : DEFAULT_CUSTOM_WORDS;
+      const t0 = src.filter((w) => w.length <= 5);
+      const t1 = src.filter((w) => w.length >= 4 && w.length <= 9);
+      const t2 = src.filter((w) => w.length >= 7);
+      return [
+        t0.length >= 4 ? t0 : src,
+        t1.length >= 4 ? t1 : src,
+        t2.length >= 4 ? t2 : src,
+        src,
+      ];
+    }
+    return WORD_PACKS[packId].tiers;
   }
 
   /**
@@ -41,10 +98,9 @@ export class WordPicker {
       fallbackFurthestOrder?: string[]; // sorted furthest->closest first chars
     }
   ): string {
-    const pack = WORD_PACKS[packId];
-    const clampedTier = Math.max(0, Math.min(pack.tiers.length - 1, tierIndex));
+    const tiers = this.getTiersForPack(packId);
+    const clampedTier = Math.max(0, Math.min(tiers.length - 1, tierIndex));
 
-    // Build candidate pool starting at requested tier, expanding to neighbors if tight
     const pool: string[] = [];
     const pushUnique = (list: readonly string[]) => {
       for (const w of list) {
@@ -55,33 +111,29 @@ export class WordPicker {
       }
     };
 
-    pushUnique(pack.tiers[clampedTier]);
-    if (pool.length < 18 && clampedTier > 0) pushUnique(pack.tiers[clampedTier - 1]);
-    if (pool.length < 18 && clampedTier + 1 < pack.tiers.length) pushUnique(pack.tiers[clampedTier + 1]);
-    if (pool.length < 10) {
-      for (const t of pack.tiers) pushUnique(t);
+    pushUnique(tiers[clampedTier]);
+    if (pool.length < 18 && clampedTier > 0) pushUnique(tiers[clampedTier - 1]);
+    if (pool.length < 18 && clampedTier + 1 < tiers.length) pushUnique(tiers[clampedTier + 1]);
+    if (pool.length < 10 || packId === 'weak_keys') {
+      for (const t of tiers) pushUnique(t);
     }
-    // Ultimate safety: ignore length bounds
     if (pool.length === 0) {
-      for (const t of pack.tiers) {
+      for (const t of tiers) {
         for (const w of t) pool.push(w);
       }
     }
 
     const recentSet = new Set(this.recent);
 
-    // 1. Ideal: unique first char AND not recent
     let candidates = pool.filter((w) => {
       const ch = w[0].toLowerCase();
       return !activeFirstChars.has(ch) && !recentSet.has(w);
     });
 
-    // 2. Next best: unique first char (allow recent repeat)
     if (candidates.length === 0) {
       candidates = pool.filter((w) => !activeFirstChars.has(w[0].toLowerCase()));
     }
 
-    // 3. Extreme late-game fallback: pick letter belonging to furthest-away enemy
     if (candidates.length === 0 && opts?.fallbackFurthestOrder?.length) {
       for (const fallbackChar of opts.fallbackFurthestOrder) {
         const match = pool.filter((w) => w[0].toLowerCase() === fallbackChar.toLowerCase());
@@ -96,7 +148,20 @@ export class WordPicker {
       candidates = pool;
     }
 
-    // Optional bias toward rare letters (e.g., Risk/Gold words)
+    // Weak-key drill strongly biases toward the player's top missed keys
+    if (packId === 'weak_keys' && this.weakKeyTargets.length > 0) {
+      const weakSet = new Set(this.weakKeyTargets);
+      const targeted = candidates.filter((w) => {
+        for (const ch of w.toLowerCase()) {
+          if (weakSet.has(ch)) return true;
+        }
+        return false;
+      });
+      if (targeted.length > 0) {
+        candidates = targeted;
+      }
+    }
+
     if (opts?.preferRareLetters) {
       const rare = candidates.filter((w) => /[qxzjk]/i.test(w));
       if (rare.length > 0) {

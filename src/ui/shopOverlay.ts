@@ -7,7 +7,8 @@ import { WEAPON_MAP } from '../content/weapons';
 export function renderShopOverlay(
   container: HTMLElement,
   snap: GameSnapshot,
-  engine: GameEngine
+  engine: GameEngine,
+  onInspectBuild?: () => void
 ): void {
   const bw = snap.betweenWave;
   if (!bw) return;
@@ -89,14 +90,42 @@ export function renderShopOverlay(
       <div class="shop-section">
         <div class="shop-section-title">
           <span>ARSENAL SHOP (COMMANDS & AUTO-WEAPONS)</span>
-          <span>PRESS <kbd>4</kbd> <kbd>5</kbd> <kbd>6</kbd></span>
+          <span>PRESS <kbd>4</kbd>–<kbd>${3 + bw.shopOffers.length}</kbd></span>
         </div>
-        <div class="card-grid">${shopHtml}</div>
+        <div class="card-grid" style="${bw.shopOffers.length > 3 ? 'grid-template-columns:repeat(4,1fr)' : ''}">${shopHtml}</div>
       </div>
+
+      ${
+        bw.bossPacts?.length
+          ? `<div class="shop-section">
+              <div class="shop-section-title">
+                <span style="color:var(--red)">OPTIONAL BOSS ALTAR PACTS (RISK / REWARD)</span>
+                <span>CLICK TO SEAL</span>
+              </div>
+              <div class="pact-strip">
+                ${bw.bossPacts
+                  .map(
+                    (p, i) => `<div class="pact-card ${p.taken ? 'taken' : ''}" data-pact="${i}">
+                      <div>
+                        <div style="font-weight:800;font-size:0.86rem;color:${p.color}">${p.name}</div>
+                        <div class="pact-boon">+ ${p.boon}</div>
+                        <div class="pact-curse">− ${p.curse}</div>
+                      </div>
+                      <span style="font-size:0.72rem;color:${p.taken ? 'var(--green)' : 'var(--muted)'}">${
+                        p.taken ? 'SEALED' : 'OPTIONAL'
+                      }</span>
+                    </div>`
+                  )
+                  .join('')}
+              </div>
+            </div>`
+          : ''
+      }
 
       <div class="shop-footer">
         <div class="build-strip">${buildChips.join('')}</div>
         <div class="shop-actions">
+          <button class="action-btn" data-action="inspect">[B] BUILD</button>
           <button class="action-btn gold" data-action="reroll">
             [R] REROLL (${bw.rerollCost === 0 ? 'FREE' : `${bw.rerollCost}g`})
           </button>
@@ -114,6 +143,10 @@ export function renderShopOverlay(
   container.querySelectorAll('[data-shop]').forEach((el) => {
     el.addEventListener('click', () => engine.buyShopOffer(Number((el as HTMLElement).dataset.shop)));
   });
+  container.querySelectorAll('[data-pact]').forEach((el) => {
+    el.addEventListener('click', () => engine.takeBossPact(Number((el as HTMLElement).dataset.pact)));
+  });
+  container.querySelector('[data-action="inspect"]')?.addEventListener('click', () => onInspectBuild?.());
   container.querySelector('[data-action="reroll"]')?.addEventListener('click', () => engine.rerollCurrentShop());
   container.querySelector('[data-action="next"]')?.addEventListener('click', () => engine.startNextWave());
 }

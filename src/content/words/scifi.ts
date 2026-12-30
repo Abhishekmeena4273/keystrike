@@ -52,6 +52,9 @@ export const SCIFI_TIER_3: readonly string[] = [
   'spacecraft', 'spectrogram', 'stabilizer', 'stratosphere', 'subroutine', 'supercluster',
   'telemetry', 'teleporter', 'terraforming', 'tesseract', 'thermodynamics', 'trajectory',
   'transceiver', 'transmission', 'turbulence', 'ultraviolet', 'voidwalker', 'wormhole',
+  'astrophysics', 'chronoDrive', 'darkmatter', 'eventhorizon', 'gravdrive', 'hyperlight',
+  'nanoswarm', 'orbitalDrop', 'phaseShift', 'pulseCannon', 'quantumLock', 'riftWalker',
+  'starforge', 'sublight', 'synaptic', 'tachyonic', 'terraCore', 'voidEngine', 'xenotech',
 ];
 
 export const SCIFI_TIERS = [SCIFI_TIER_1, SCIFI_TIER_2, SCIFI_TIER_3, SCIFI_TIER_3] as const;

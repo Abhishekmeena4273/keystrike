@@ -72,6 +72,21 @@ export const ARCADE_PHRASES: readonly string[] = [
   'oops wrong finger',
   'dodge this typo',
   'combo breaker incoming',
+  'critical hit parade',
+  'quarter inserted',
+  'extra life unlocked',
+  'high score energy',
+  'pixel perfection',
+  'zero lag zone',
+  'turbo finger flex',
+  'no brakes tonight',
+  'screen shake maxed',
+  'boss fight music',
+  'save point reached',
+  'glitch in matrix',
+  'arcade legend mode',
+  'flawless victory',
+  'press any key',
 ];
 
 export const ARCADE_TIERS = [ARCADE_TIER_1, ARCADE_TIER_2, ARCADE_PHRASES, ARCADE_PHRASES] as const;

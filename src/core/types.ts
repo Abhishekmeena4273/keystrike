@@ -6,19 +6,46 @@ export type GamePhase =
   | 'sector_victory'
   | 'summary';
 
-export type EnemyKind = 'grunt' | 'sprinter' | 'brute' | 'risk' | 'decoy' | 'boss';
+export type EnemyKind =
+  | 'grunt'
+  | 'sprinter'
+  | 'brute'
+  | 'risk'
+  | 'decoy'
+  | 'splitter'
+  | 'bomber'
+  | 'juggernaut'
+  | 'siphon'
+  | 'jammer'
+  | 'boss';
 
-export type WordPackId = 'english' | 'arcade' | 'scifi' | 'code';
+export type PactId = 'blood_bargain' | 'golden_greed' | 'overclocked_fate' | 'glass_crown';
+
+export type WaveMutatorId = 'gold_rush' | 'blitz' | 'overclock' | 'cryo_drift' | 'volatile';
+
+export type WordPackId = 'english' | 'arcade' | 'scifi' | 'code' | 'gaming' | 'quotes' | 'weak_keys' | 'custom';
 
 export type SoundPreset = 'thock_synth' | 'thock_only' | 'mute';
 
 export type PerkRarity = 'common' | 'rare' | 'epic';
 
-export type CommandId = 'nova' | 'ice' | 'zap' | 'echo' | 'over' | 'heal';
+export type CommandId =
+  | 'nova'
+  | 'ice'
+  | 'zap'
+  | 'echo'
+  | 'over'
+  | 'heal'
+  | 'pulse'
+  | 'time'
+  | 'mark'
+  | 'dash';
 
-export type WeaponId = 'sentry' | 'blade' | 'coil' | 'mortar';
+export type WeaponId = 'sentry' | 'blade' | 'coil' | 'mortar' | 'rail' | 'drone' | 'mines';
 
-export type BossArchetype = 'mimic' | 'scrambler' | 'deadline';
+export type CoreId = 'striker' | 'overclocker' | 'architect' | 'high_roller' | 'purist';
+
+export type BossArchetype = 'mimic' | 'scrambler' | 'deadline' | 'hydra' | 'overlord';
 
 export interface Enemy {
   id: number;
@@ -37,6 +64,8 @@ export interface Enemy {
   hadTypo: boolean;
   isShielded?: boolean;
   isShieldMinion?: boolean;
+  isSpark?: boolean;
+  armorLayers?: number;
   bossArchetype?: BossArchetype;
   bossName?: string;
   bossPhases?: string[];
@@ -107,6 +136,7 @@ export interface BetweenWaveState {
   interestEarned: number;
   waveGoldBonus: number;
   waveLabel: string;
+  bossPacts?: Array<{ id: PactId; name: string; boon: string; curse: string; color: string; taken: boolean }>;
 }
 
 export interface ScoreBreakdown {
@@ -126,6 +156,9 @@ export interface RunSettings {
   isDaily: boolean;
   seed: string;
   soundPreset: SoundPreset;
+  strictCase?: boolean;
+  coreId?: CoreId;
+  ascensionLevel?: number;
 }
 
 export interface RunStats {
@@ -209,7 +242,11 @@ export interface GameSnapshot {
   weapons: ActiveWeaponState[];
   iceTimer: number;
   overdriveTimer: number;
+  timeSlowTimer: number;
+  typoAlchemistArmed: boolean;
   safetyLatchReady: boolean;
+  waveMutator: WaveMutatorId | null;
+  commandsJammedTimer: number;
   hitstopTimer: number;
   shakeMag: number;
   rollingWpm: number;
@@ -219,6 +256,7 @@ export interface GameSnapshot {
   betweenWave: BetweenWaveState | null;
   stats: RunStats;
   scarTissueStacks: number;
+  activePacts: PactId[];
   isNewBest: boolean;
   previousBestScore: number;
 }

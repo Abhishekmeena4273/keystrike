@@ -1,5 +1,6 @@
 import type { CommandId, SoundPreset } from '../core/types';
 import type { TypedEventBus } from '../core/events';
+import { SWITCH_PROFILE_MAP, type SwitchProfileId } from './switchProfiles';
 
 // C-major/minor pentatonic climbing scale for addictive combo flow
 const PENTATONIC_HZ = [
@@ -8,10 +9,16 @@ const PENTATONIC_HZ = [
   1046.5, 1174.66, 1318.51,
 ];
 
+const PULSE_BASS_NOTES = [65.41, 65.41, 77.78, 87.31, 65.41, 98.0, 77.78, 58.27];
+
 export class SynthAudio {
   private ctx: AudioContext | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private preset: SoundPreset = 'thock_synth';
+  private switchProfile: SwitchProfileId = 'thock';
+  private musicEnabled = false;
+  private pulseAccum = 0;
+  private pulseStep = 0;
   private unsubs: Array<() => void> = [];
 
   constructor(private bus: TypedEventBus, preset: SoundPreset = 'thock_synth') {
@@ -24,6 +31,32 @@ export class SynthAudio {
     if (preset !== 'mute') {
       this.ensureCtx();
       this.playThock(1.0);
+    }
+  }
+
+  setSwitchProfile(profile: SwitchProfileId): void {
+    this.switchProfile = profile;
+    if (this.preset !== 'mute') {
+      this.ensureCtx();
+      this.playThock(1.0);
+    }
+  }
+
+  getSwitchProfile(): SwitchProfileId {
+    return this.switchProfile;
+  }
+
+  setMusicEnabled(enabled: boolean): void {
+    this.musicEnabled = enabled;
+  }
+
+  tickMusic(dt: number, playing: boolean, streakMult: number, isBoss: boolean): void {
+    if (!this.musicEnabled || !playing || this.preset !== 'thock_synth') return;
+    const tempoSec = Math.max(0.22, (isBoss ? 0.3 : 0.42) - (streakMult - 1) * 0.02);
+    this.pulseAccum += dt;
+    if (this.pulseAccum >= tempoSec) {
+      this.pulseAccum = 0;
+      this.playPulseBeat(isBoss, streakMult);
     }
   }
 
@@ -67,7 +100,16 @@ export class SynthAudio {
           this.playThock(1.35);
           return;
         }
-        this.playKillBoom(enemy.kind === 'boss' ? 'boss' : enemy.kind === 'risk' ? 'risk' : enemy.kind === 'brute' ? 'brute' : 'normal', doubleKill);
+        this.playKillBoom(
+          enemy.kind === 'boss'
+            ? 'boss'
+            : enemy.kind === 'risk'
+            ? 'risk'
+            : enemy.kind === 'brute' || enemy.kind === 'juggernaut'
+            ? 'brute'
+            : 'normal',
+          doubleKill
+        );
       }),
       this.bus.on('command:cast', ({ id }) => {
         if (this.preset === 'mute') return;
@@ -102,7 +144,9 @@ export class SynthAudio {
 
   private ensureCtx(): AudioContext | null {
     if (typeof window === 'undefined') return null;
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return null;
     if (!this.ctx) {
       this.ctx = new AudioCtx();
@@ -124,41 +168,59 @@ export class SynthAudio {
     return buffer;
   }
 
-  /** Satisfying lubed mechanical switch "thock" with subtle random pitch variation. */
+  private playPulseBeat(isBoss: boolean, streakMult: number): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const hz = PULSE_BASS_NOTES[this.pulseStep % PULSE_BASS_NOTES.length] * (isBoss ? 1.12 : 1.0);
+    this.pulseStep++;
+
+    const osc = ctx.createOscillator();
+    osc.type = isBoss ? 'sawtooth' : 'triangle';
+    osc.frequency.setValueAtTime(hz, t);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(220 + streakMult * 65, t);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(isBoss ? 0.05 : 0.036, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.19);
+    osc.connect(lp).connect(g).connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.21);
+  }
+
   private playThock(gainScale = 1.0): void {
     const ctx = this.ensureCtx();
     if (!ctx || !this.noiseBuffer) return;
+    const prof = SWITCH_PROFILE_MAP[this.switchProfile] ?? SWITCH_PROFILE_MAP.thock;
     const t = ctx.currentTime;
     const pitchJitter = 0.94 + Math.random() * 0.12;
 
-    // 1. Crisp switch click transient (filtered noise burst)
     const noise = ctx.createBufferSource();
     noise.buffer = this.noiseBuffer;
     const bp = ctx.createBiquadFilter();
     bp.type = 'bandpass';
-    bp.frequency.setValueAtTime(2800 * pitchJitter, t);
-    bp.Q.setValueAtTime(2.4, t);
+    bp.frequency.setValueAtTime(prof.clickFreq * pitchJitter, t);
+    bp.Q.setValueAtTime(prof.clickQ, t);
     const ng = ctx.createGain();
-    ng.gain.setValueAtTime(0.11 * gainScale, t);
-    ng.gain.exponentialRampToValueAtTime(0.001, t + 0.016);
+    ng.gain.setValueAtTime(prof.clickGain * gainScale, t);
+    ng.gain.exponentialRampToValueAtTime(0.001, t + prof.clickDur);
     noise.connect(bp).connect(ng).connect(ctx.destination);
     noise.start(t);
-    noise.stop(t + 0.02);
+    noise.stop(t + prof.clickDur + 0.006);
 
-    // 2. Warm bottom-out body resonance ("thock")
     const osc = ctx.createOscillator();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(195 * pitchJitter, t);
-    osc.frequency.exponentialRampToValueAtTime(86 * pitchJitter, t + 0.032);
+    osc.type = prof.bodyWave;
+    osc.frequency.setValueAtTime(prof.bodyStartHz * pitchJitter, t);
+    osc.frequency.exponentialRampToValueAtTime(prof.bodyEndHz * pitchJitter, t + prof.bodyDur);
     const og = ctx.createGain();
-    og.gain.setValueAtTime(0.14 * gainScale, t);
-    og.gain.exponentialRampToValueAtTime(0.001, t + 0.036);
+    og.gain.setValueAtTime(prof.bodyGain * gainScale, t);
+    og.gain.exponentialRampToValueAtTime(0.001, t + prof.bodyDur + 0.005);
     osc.connect(og).connect(ctx.destination);
     osc.start(t);
-    osc.stop(t + 0.04);
+    osc.stop(t + prof.bodyDur + 0.01);
   }
 
-  /** Delicate pentatonic synth chime climbing smoothly with streak. */
   private playComboPluck(streak: number): void {
     const ctx = this.ensureCtx();
     if (!ctx) return;
@@ -177,7 +239,6 @@ export class SynthAudio {
     osc.stop(t + 0.12);
   }
 
-  /** Meaty bass drop + harmonic sparkle on enemy kills. */
   private playKillBoom(tier: 'normal' | 'brute' | 'risk' | 'boss', doubleKill: boolean): void {
     const ctx = this.ensureCtx();
     if (!ctx) return;
@@ -196,7 +257,6 @@ export class SynthAudio {
     sub.start(t);
     sub.stop(t + dur + 0.02);
 
-    // Extra chord shimmer on Risk/Gold, Double Kill, or Boss kill
     if (tier === 'risk' || tier === 'boss' || doubleKill) {
       const notes = tier === 'boss' ? [523.25, 659.25, 783.99, 1046.5] : [659.25, 783.99, 1046.5];
       notes.forEach((hz, i) => {
@@ -213,7 +273,6 @@ export class SynthAudio {
     }
   }
 
-  /** Distinct dissonant mechanical clunk on Hardcore Typo. */
   private playTypoClunk(gainScale = 1.0): void {
     const ctx = this.ensureCtx();
     if (!ctx) return;
@@ -257,47 +316,60 @@ export class SynthAudio {
     if (!ctx || !this.noiseBuffer) return;
     const t = ctx.currentTime;
 
-    if (id === 'nova') {
+    if (id === 'nova' || id === 'pulse') {
       const n = ctx.createBufferSource();
       n.buffer = this.noiseBuffer;
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(3200, t);
-      lp.frequency.exponentialRampToValueAtTime(140, t + 0.25);
+      lp.frequency.setValueAtTime(id === 'pulse' ? 2400 : 3200, t);
+      lp.frequency.exponentialRampToValueAtTime(140, t + (id === 'pulse' ? 0.16 : 0.25));
       const g = ctx.createGain();
-      g.gain.setValueAtTime(0.18, t);
+      g.gain.setValueAtTime(id === 'pulse' ? 0.14 : 0.18, t);
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
       n.connect(lp).connect(g).connect(ctx.destination);
       n.start(t);
       n.stop(t + 0.28);
-    } else if (id === 'ice') {
-      [1046.5, 1318.5, 1567.98].forEach((hz, i) => {
+    } else if (id === 'ice' || id === 'time') {
+      const notes = id === 'time' ? [440, 349.23, 261.63] : [1046.5, 1318.5, 1567.98];
+      notes.forEach((hz, i) => {
         const o = ctx.createOscillator();
         o.type = 'sine';
-        o.frequency.setValueAtTime(hz, t + i * 0.03);
+        o.frequency.setValueAtTime(hz, t + i * 0.04);
         const g = ctx.createGain();
-        g.gain.setValueAtTime(0.06, t + i * 0.03);
-        g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.03 + 0.35);
+        g.gain.setValueAtTime(0.06, t + i * 0.04);
+        g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.04 + 0.35);
         o.connect(g).connect(ctx.destination);
-        o.start(t + i * 0.03);
-        o.stop(t + i * 0.03 + 0.36);
+        o.start(t + i * 0.04);
+        o.stop(t + i * 0.04 + 0.36);
       });
-    } else if (id === 'zap') {
+    } else if (id === 'zap' || id === 'dash') {
       const o = ctx.createOscillator();
       o.type = 'sawtooth';
-      o.frequency.setValueAtTime(1400, t);
-      o.frequency.exponentialRampToValueAtTime(120, t + 0.14);
+      o.frequency.setValueAtTime(id === 'dash' ? 920 : 1400, t);
+      o.frequency.exponentialRampToValueAtTime(id === 'dash' ? 240 : 120, t + 0.14);
       const g = ctx.createGain();
       g.gain.setValueAtTime(0.11, t);
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
       o.connect(g).connect(ctx.destination);
       o.start(t);
       o.stop(t + 0.18);
+    } else if (id === 'mark') {
+      [587.33, 880, 1174.66].forEach((hz, i) => {
+        const o = ctx.createOscillator();
+        o.type = 'triangle';
+        o.frequency.setValueAtTime(hz, t + i * 0.035);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.07, t + i * 0.035);
+        g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.035 + 0.18);
+        o.connect(g).connect(ctx.destination);
+        o.start(t + i * 0.035);
+        o.stop(t + i * 0.035 + 0.2);
+      });
     } else {
       const o = ctx.createOscillator();
       o.type = 'triangle';
       o.frequency.setValueAtTime(id === 'heal' ? 392 : id === 'over' ? 220 : 587, t);
-      o.frequency.exponentialRampToValueAtTime(id === 'heal' ? 784 : id === 'over' ? 880 : 880, t + 0.22);
+      o.frequency.exponentialRampToValueAtTime(id === 'heal' ? 784 : 880, t + 0.22);
       const g = ctx.createGain();
       g.gain.setValueAtTime(0.12, t);
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.25);

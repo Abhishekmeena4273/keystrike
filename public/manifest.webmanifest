@@ -1,0 +1,9 @@
+{
+  "name": "KEYSTRIKE",
+  "short_name": "KEYSTRIKE",
+  "description": "Pure-keyboard typing roguelite with zero runtime dependencies.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f1117",
+  "theme_color": "#38bdf8"
+}

@@ -1,6 +1,6 @@
 import { CONFIG } from '../core/config';
 import { SeededRng } from '../core/rng';
-import type { Enemy, EnemyKind, WordPackId } from '../core/types';
+import type { Enemy, EnemyKind, WaveMutatorId, WordPackId } from '../core/types';
 import { BOSS_BLUEPRINTS, getBossForSector } from '../content/bosses';
 import { WordPicker } from '../content/wordPicker';
 
@@ -58,6 +58,9 @@ export class WaveSpawner {
     nowSec: number;
     forceKind?: EnemyKind;
     isShieldMinion?: boolean;
+    isSpark?: boolean;
+    mutator?: WaveMutatorId | null;
+    speedMult?: number;
   }): Enemy {
     const activeFirst = new Set<string>();
     const furthestOrder = opts.activeEnemies
@@ -71,16 +74,26 @@ export class WaveSpawner {
       if (nextChar) activeFirst.add(nextChar.toLowerCase());
     }
 
-    const kind = opts.forceKind ?? this.rollEnemyKind(opts.sector, opts.waveInSector, opts.perks);
+    const kind = opts.forceKind ?? this.rollEnemyKind(opts.sector, opts.waveInSector, opts.perks, opts.mutator ?? null);
 
     let word: string;
     let speed: number;
     let basePoints: number;
     let goldValue: number;
+    let armorLayers = 0;
 
-    const speedScale = 0.8 + opts.paceFactor * 0.32;
+    const speedScale = (0.8 + opts.paceFactor * 0.32) * (opts.speedMult ?? 1.0);
 
-    if (kind === 'sprinter') {
+    if (opts.isSpark) {
+      word = this.wordPicker.pick(opts.packId, 0, activeFirst, {
+        minLength: 2,
+        maxLength: 3,
+        fallbackFurthestOrder: furthestOrder,
+      });
+      speed = CONFIG.baseSprinterSpeed * 0.85 * speedScale;
+      basePoints = 18;
+      goldValue = 3;
+    } else if (kind === 'sprinter') {
       word = this.wordPicker.pick(opts.packId, 0, activeFirst, {
         minLength: 3,
         maxLength: 4,
@@ -98,6 +111,52 @@ export class WaveSpawner {
       speed = CONFIG.baseBruteSpeed * speedScale;
       basePoints = 65;
       goldValue = 12;
+    } else if (kind === 'juggernaut') {
+      word = this.wordPicker.pick(opts.packId, Math.min(3, opts.targetTier), activeFirst, {
+        minLength: 5,
+        maxLength: 8,
+        fallbackFurthestOrder: furthestOrder,
+      });
+      speed = CONFIG.baseBruteSpeed * 0.82 * speedScale;
+      basePoints = 95;
+      goldValue = 22;
+      armorLayers = 1;
+    } else if (kind === 'splitter') {
+      word = this.wordPicker.pick(opts.packId, Math.min(2, opts.targetTier), activeFirst, {
+        minLength: 4,
+        maxLength: 6,
+        fallbackFurthestOrder: furthestOrder,
+      });
+      speed = CONFIG.baseGruntSpeed * 0.96 * speedScale;
+      basePoints = 40;
+      goldValue = 8;
+    } else if (kind === 'bomber') {
+      word = this.wordPicker.pick(opts.packId, Math.min(2, opts.targetTier), activeFirst, {
+        minLength: 4,
+        maxLength: 7,
+        fallbackFurthestOrder: furthestOrder,
+      });
+      speed = CONFIG.baseGruntSpeed * 0.88 * speedScale;
+      basePoints = 55;
+      goldValue = 10;
+  } else if (kind === 'siphon') {
+      word = this.wordPicker.pick(opts.packId, Math.min(2, opts.targetTier + 1), activeFirst, {
+        minLength: 5,
+        maxLength: 8,
+        fallbackFurthestOrder: furthestOrder,
+      });
+      speed = CONFIG.baseGruntSpeed * 0.78 * speedScale;
+      basePoints = 60;
+      goldValue = 14;
+    } else if (kind === 'jammer') {
+      word = this.wordPicker.pick(opts.packId, Math.min(2, opts.targetTier + 1), activeFirst, {
+        minLength: 5,
+        maxLength: 8,
+        fallbackFurthestOrder: furthestOrder,
+      });
+      speed = CONFIG.baseGruntSpeed * 0.85 * speedScale;
+      basePoints = 68;
+      goldValue = 16;
     } else if (kind === 'risk') {
       word = this.wordPicker.pick(opts.packId, Math.min(3, opts.targetTier + 1), activeFirst, {
         minLength: 6,
@@ -143,9 +202,20 @@ export class WaveSpawner {
       flashTimer: 0,
       hadTypo: false,
       isShieldMinion: opts.isShieldMinion,
+      isSpark: opts.isSpark,
+      armorLayers,
       spawnTime: opts.nowSec,
       hitShake: 0,
     };
+  }
+
+  pickFollowupWord(packId: WordPackId, activeEnemies: Enemy[]): string {
+    const activeFirst = new Set<string>();
+    for (const e of activeEnemies) {
+      const ch = e.word[e.typedIndex];
+      if (ch) activeFirst.add(ch.toLowerCase());
+    }
+    return this.wordPicker.pick(packId, 0, activeFirst, { minLength: 3, maxLength: 5 });
   }
 
   spawnBoss(sector: number, paceFactor: number, nowSec: number): Enemy {
@@ -176,7 +246,7 @@ export class WaveSpawner {
       flashTimer: 0,
       hadTypo: false,
       bossArchetype: archetype,
-      bossName: sector > 3 ? `${bp.name} MK.${Math.ceil(sector / 3)}` : bp.name,
+      bossName: sector > 5 ? `${bp.name} MK.${Math.ceil(sector / 5)}` : bp.name,
       bossPhases: isDeadline
         ? Array.from({ length: phaseCount }, (_, i) =>
             i === 0 ? firstPhrase : bp.chargePhrases[i % bp.chargePhrases.length]
@@ -191,13 +261,40 @@ export class WaveSpawner {
     };
   }
 
-  private rollEnemyKind(sector: number, waveInSector: number, perks: Record<string, number>): EnemyKind {
+  private rollEnemyKind(
+    sector: number,
+    waveInSector: number,
+    perks: Record<string, number>,
+    mutator: WaveMutatorId | null
+  ): EnemyKind {
     const magnetBonus = (perks['bounty_magnet'] ?? 0) * 0.06;
-    const riskChance = Math.min(0.28, 0.1 + sector * 0.02 + magnetBonus);
+    const riskChance = Math.min(
+      mutator === 'gold_rush' ? 0.45 : 0.28,
+      (mutator === 'gold_rush' ? 0.28 : 0.1) + sector * 0.02 + magnetBonus
+    );
     const r = this.rng.next();
     if (r < riskChance) return 'risk';
-    if (r < riskChance + 0.18 + waveInSector * 0.025) return 'sprinter';
-    if (waveInSector >= 2 && r < riskChance + 0.36 + sector * 0.04) return 'brute';
+
+    if (mutator === 'blitz') {
+      if (r < riskChance + 0.5) return 'sprinter';
+      if (r < riskChance + 0.72) return 'splitter';
+    }
+    if (mutator === 'volatile') {
+      if (r < riskChance + 0.32) return 'bomber';
+      if (r < riskChance + 0.58) return 'splitter';
+    }
+    if (mutator === 'cryo_drift') {
+      if (r < riskChance + 0.32) return 'brute';
+      if (r < riskChance + 0.52) return 'juggernaut';
+    }
+
+    if (r < riskChance + 0.16 + waveInSector * 0.02) return 'sprinter';
+    if (waveInSector >= 2 && r < riskChance + 0.28) return 'splitter';
+    if (waveInSector >= 2 && r < riskChance + 0.37) return 'bomber';
+    if (sector >= 2 && waveInSector >= 2 && r < riskChance + 0.45) return 'siphon';
+    if (sector >= 2 && waveInSector >= 3 && r < riskChance + 0.51) return 'jammer';
+    if ((sector >= 2 || waveInSector >= 4) && r < riskChance + 0.56) return 'juggernaut';
+    if (waveInSector >= 2 && r < riskChance + 0.65 + sector * 0.03) return 'brute';
     return 'grunt';
   }
 

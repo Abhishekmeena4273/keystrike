@@ -4,7 +4,7 @@ export class DifficultyTracker {
   private keyTimestamps: number[] = [];
   private smoothedWpm: number = CONFIG.defaultSeedWpm;
 
-  reset(initialWpm = CONFIG.defaultSeedWpm): void {
+  reset(initialWpm: number = CONFIG.defaultSeedWpm): void {
     this.keyTimestamps = [];
     this.smoothedWpm = initialWpm;
   }

@@ -12,6 +12,7 @@ import type {
 import { PERKS } from '../content/perks';
 import { COMMANDS, COMMAND_MAP } from '../content/commands';
 import { WEAPONS, WEAPON_MAP } from '../content/weapons';
+import { getActiveSynergies } from '../content/synergies';
 
 export function buildBetweenWave(opts: {
   rng: SeededRng;
@@ -23,18 +24,31 @@ export function buildBetweenWave(opts: {
   weapons: ActiveWeaponState[];
   coreHp: number;
   maxCoreHp: number;
+  allowWeapons?: boolean;
+  extraShopSlots?: number;
 }): BetweenWaveState {
   const interestStacks = opts.perks['compound_interest'] ?? 0;
   const interestEarned =
     interestStacks > 0 ? Math.min(60 * interestStacks, Math.floor(opts.gold * 0.15 * interestStacks)) : 0;
   const waveGoldBonus = CONFIG.waveClearGoldBase + opts.wave * CONFIG.waveClearGoldPerWave;
   const rerollFree = (opts.perks['reroll_addict'] ?? 0) > 0;
+  const syns = getActiveSynergies(opts.perks, opts.commands, opts.weapons);
+  const priceMult = syns.some((s) => s.id === 'wholesale') ? 0.85 : 1.0;
 
   return {
     draftCards: rollDraftCards(opts.rng, opts.perks, opts.sector),
     draftPicked: false,
-    shopOffers: rollShopOffers(opts.rng, opts.commands, opts.weapons, opts.coreHp, opts.maxCoreHp),
-    rerollCost: rerollFree ? 0 : CONFIG.baseRerollCost,
+    shopOffers: rollShopOffers(
+      opts.rng,
+      opts.commands,
+      opts.weapons,
+      opts.coreHp,
+      opts.maxCoreHp,
+      opts.allowWeapons ?? true,
+      opts.extraShopSlots ?? 0,
+      priceMult
+    ),
+    rerollCost: rerollFree ? 0 : Math.round(CONFIG.baseRerollCost * priceMult),
     rerollsUsed: 0,
     interestEarned,
     waveGoldBonus,
@@ -48,13 +62,18 @@ export function rerollShop(
   commands: ActiveCommandState[],
   weapons: ActiveWeaponState[],
   coreHp: number,
-  maxCoreHp: number
+  maxCoreHp: number,
+  perks: Record<string, number> = {},
+  allowWeapons = true,
+  extraShopSlots = 0
 ): BetweenWaveState {
+  const syns = getActiveSynergies(perks, commands, weapons);
+  const priceMult = syns.some((s) => s.id === 'wholesale') ? 0.85 : 1.0;
   const nextRerolls = state.rerollsUsed + 1;
-  const nextCost = CONFIG.baseRerollCost + nextRerolls * CONFIG.rerollCostStep;
+  const nextCost = Math.round((CONFIG.baseRerollCost + nextRerolls * CONFIG.rerollCostStep) * priceMult);
   return {
     ...state,
-    shopOffers: rollShopOffers(rng, commands, weapons, coreHp, maxCoreHp),
+    shopOffers: rollShopOffers(rng, commands, weapons, coreHp, maxCoreHp, allowWeapons, extraShopSlots, priceMult),
     rerollsUsed: nextRerolls,
     rerollCost: nextCost,
   };
@@ -96,7 +115,10 @@ export function rollShopOffers(
   commands: ActiveCommandState[],
   weapons: ActiveWeaponState[],
   coreHp: number,
-  maxCoreHp: number
+  maxCoreHp: number,
+  allowWeapons = true,
+  extraShopSlots = 0,
+  priceMult = 1.0
 ): ShopOffer[] {
   const candidates: Omit<ShopOffer, 'slotKey' | 'purchased'>[] = [];
 
@@ -111,7 +133,7 @@ export function rollShopOffers(
         name: `/${def.keyword.toUpperCase()}`,
         tag: 'CMD',
         description: def.description(1),
-        cost: def.baseCost,
+        cost: Math.max(5, Math.round(def.baseCost * priceMult)),
         levelAfter: 1,
       });
     } else if (owned.level < def.maxLevel) {
@@ -123,38 +145,40 @@ export function rollShopOffers(
         name: `/${def.keyword.toUpperCase()} LV.${nextLv}`,
         tag: 'UPG',
         description: COMMAND_MAP[def.id].description(nextLv),
-        cost: def.upgradeCosts[owned.level - 1],
+        cost: Math.max(5, Math.round(def.upgradeCosts[owned.level - 1] * priceMult)),
         levelAfter: nextLv,
       });
     }
   }
 
   // Weapons (unlock or upgrade)
-  for (const def of WEAPONS) {
-    const owned = weapons.find((w) => w.id === def.id);
-    if (!owned) {
-      candidates.push({
-        id: `wpn_unlock_${def.id}`,
-        kind: 'weapon_unlock',
-        targetId: def.id,
-        name: def.name,
-        tag: 'AUTO',
-        description: def.description(1),
-        cost: def.baseCost,
-        levelAfter: 1,
-      });
-    } else if (owned.level < def.maxLevel) {
-      const nextLv = owned.level + 1;
-      candidates.push({
-        id: `wpn_upg_${def.id}_${nextLv}`,
-        kind: 'weapon_upgrade',
-        targetId: def.id,
-        name: `${def.name} LV.${nextLv}`,
-        tag: 'UPG',
-        description: WEAPON_MAP[def.id].description(nextLv),
-        cost: def.upgradeCosts[owned.level - 1],
-        levelAfter: nextLv,
-      });
+  if (allowWeapons) {
+    for (const def of WEAPONS) {
+      const owned = weapons.find((w) => w.id === def.id);
+      if (!owned) {
+        candidates.push({
+          id: `wpn_unlock_${def.id}`,
+          kind: 'weapon_unlock',
+          targetId: def.id,
+          name: def.name,
+          tag: 'AUTO',
+          description: def.description(1),
+          cost: Math.max(5, Math.round(def.baseCost * priceMult)),
+          levelAfter: 1,
+        });
+      } else if (owned.level < def.maxLevel) {
+        const nextLv = owned.level + 1;
+        candidates.push({
+          id: `wpn_upg_${def.id}_${nextLv}`,
+          kind: 'weapon_upgrade',
+          targetId: def.id,
+          name: `${def.name} LV.${nextLv}`,
+          tag: 'UPG',
+          description: WEAPON_MAP[def.id].description(nextLv),
+          cost: Math.max(5, Math.round(def.upgradeCosts[owned.level - 1] * priceMult)),
+          levelAfter: nextLv,
+        });
+      }
     }
   }
 
@@ -163,25 +187,26 @@ export function rollShopOffers(
   const picked: Omit<ShopOffer, 'slotKey' | 'purchased'>[] = [];
   if (coreHp < maxCoreHp) {
     picked.push({
-      id: `repair_${Date.now()}_${Math.floor(rng.next() * 999)}`,
+      id: `repair_${rng.int(1000, 999999)}`,
       kind: 'repair',
       targetId: 'repair',
       name: 'Core Patch Kit',
       tag: 'HEAL',
       description: 'Immediately restore +1 Core Integrity HP.',
-      cost: CONFIG.repairCost,
+      cost: Math.max(5, Math.round(CONFIG.repairCost * priceMult)),
     });
   }
 
+  const slotCount = 3 + extraShopSlots;
   for (const c of shuffled) {
-    if (picked.length >= 3) break;
+    if (picked.length >= slotCount) break;
     picked.push(c);
   }
 
-  const slotKeys = ['4', '5', '6'];
+  const slotKeys = ['4', '5', '6', '7'];
   return picked.map((offer, i) => ({
     ...offer,
-    slotKey: slotKeys[i],
+    slotKey: slotKeys[i] ?? String(i + 4),
     purchased: false,
   }));
 }

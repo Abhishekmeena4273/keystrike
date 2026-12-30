@@ -1,5 +1,8 @@
 import { CONFIG, RARE_LETTERS, VOWELS } from '../core/config';
-import type { ActiveCommandState, Enemy, ScoreBreakdown } from '../core/types';
+import type { ActiveCommandState, ActiveWeaponState, Enemy, ScoreBreakdown } from '../core/types';
+import { getActiveSynergies } from '../content/synergies';
+
+const HOME_ROW = new Set(['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l']);
 
 export interface ScoringContext {
   perks: Record<string, number>;
@@ -13,10 +16,46 @@ export interface ScoringContext {
   overdriveLevel: number;
   commands: ActiveCommandState[];
   doubleKill: boolean;
+  mutatorScoreMult?: number;
+  mutatorGoldMult?: number;
+  weapons?: ActiveWeaponState[];
+  wave?: number;
+  nowSec?: number;
+  coreCleanXMult?: number;
+  typoAlchemistArmed?: boolean;
+  synergyExtraCap?: number;
+  pactScoreMult?: number;
+  pactStreakCapBonus?: number;
 }
 
-export function getMaxStreakMult(perks: Record<string, number>): number {
-  return CONFIG.baseMaxStreakMult + (perks['flow_state'] ?? 0) * 1.0;
+export function isPalindrome(word: string): boolean {
+  const clean = word.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (clean.length < 3) return false;
+  for (let i = 0; i < Math.floor(clean.length / 2); i++) {
+    if (clean[i] !== clean[clean.length - 1 - i]) return false;
+  }
+  return true;
+}
+
+export function isHomeRowHeavy(word: string): boolean {
+  const letters = word.toLowerCase().replace(/[^a-z]/g, '');
+  if (letters.length === 0) return false;
+  let hits = 0;
+  for (const ch of letters) {
+    if (HOME_ROW.has(ch)) hits++;
+  }
+  return hits / letters.length >= 0.6;
+}
+
+export function getMaxStreakMult(
+  perks: Record<string, number>,
+  commands: ActiveCommandState[] = [],
+  weapons: ActiveWeaponState[] = [],
+  pactCapBonus = 0
+): number {
+  const syns = getActiveSynergies(perks, commands, weapons);
+  const synCap = syns.some((s) => s.id === 'runaway') ? 0.75 : 0;
+  return CONFIG.baseMaxStreakMult + (perks['flow_state'] ?? 0) * 1.0 + synCap + pactCapBonus;
 }
 
 export function getStreakGainPerChar(perks: Record<string, number>, typedIndex: number): number {
@@ -104,6 +143,27 @@ export function calculateKillScore(enemy: Enemy, ctx: ScoringContext): ScoreBrea
     tags.push(`+${val} SCAR`);
   }
 
+  const escalation = ctx.perks['escalation'] ?? 0;
+  if (escalation > 0 && (ctx.wave ?? 1) > 1) {
+    const val = escalation * 6 * ((ctx.wave ?? 1) - 1);
+    flatChips += val;
+    tags.push(`+${val} ESC`);
+  }
+
+  const quickdraw = ctx.perks['precision_rhythm'] ?? 0;
+  if (quickdraw > 0 && !enemy.hadTypo && ctx.nowSec !== undefined && ctx.nowSec - enemy.spawnTime <= 3.5) {
+    const val = quickdraw * 35;
+    flatChips += val;
+    tags.push(`+${val} QUICK`);
+  }
+
+  const syns = getActiveSynergies(ctx.perks, ctx.commands, ctx.weapons ?? []);
+  const synIds = new Set(syns.map((s) => s.id));
+  if (synIds.has('railgun_words') && enemy.word.length >= 6) {
+    flatChips += 25;
+    tags.push('+25 RAILGUN');
+  }
+
   // Multiplicative xMult Perks
   const perkXMults: Array<{ id: string; name: string; value: number }> = [];
   let goldBonus = 0;
@@ -161,6 +221,75 @@ export function calculateKillScore(enemy: Enemy, ctx: ScoringContext): ScoreBrea
     tags.push(`x${CONFIG.doubleKillMult} DOUBLE!`);
   }
 
+  // Phase 5 xMULT perks & synergies
+  if ((ctx.perks['palindrome_bounty'] ?? 0) > 0 && isPalindrome(enemy.word)) {
+    perkXMults.push({ id: 'palindrome_bounty', name: 'MIRROR', value: 2.0 });
+    tags.push('x2.0 MIRROR');
+  }
+
+  if ((ctx.perks['home_row_hero'] ?? 0) > 0 && isHomeRowHeavy(enemy.word)) {
+    perkXMults.push({ id: 'home_row_hero', name: 'HOME ROW', value: 1.45 });
+    tags.push('x1.45 HOME');
+  }
+
+  const bossHunter = ctx.perks['boss_hunter'] ?? 0;
+  if (bossHunter > 0 && (enemy.kind === 'boss' || enemy.kind === 'juggernaut')) {
+    const v = round2(Math.pow(1.6, bossHunter));
+    perkXMults.push({ id: 'boss_hunter', name: 'HUNTER', value: v });
+    tags.push(`x${v} HUNTER`);
+  }
+
+  if ((ctx.perks['minimalist'] ?? 0) > 0) {
+    const emptySlots = Math.max(0, 4 - (ctx.weapons?.length ?? 0));
+    if (emptySlots > 0) {
+      const v = round2(Math.pow(1.18, emptySlots));
+      perkXMults.push({ id: 'minimalist', name: 'MINIMAL', value: v });
+      tags.push(`x${v} MIN`);
+    }
+  }
+
+  if ((ctx.perks['lucky_seven'] ?? 0) > 0 && enemy.word.length === 7) {
+    perkXMults.push({ id: 'lucky_seven', name: 'SEVEN', value: 1.55 });
+    goldBonus += 8;
+    tags.push('x1.55 7-LTR');
+  }
+
+  if ((ctx.perks['zero_hour'] ?? 0) > 0 && enemy.distance < 0.34) {
+    perkXMults.push({ id: 'zero_hour', name: 'ZERO HOUR', value: 1.9 });
+    tags.push('x1.9 CLOSE');
+  }
+
+  if (ctx.typoAlchemistArmed) {
+    perkXMults.push({ id: 'typo_alchemist', name: 'ALCHEMIST', value: 1.75 });
+    goldBonus += 15;
+    tags.push('x1.75 ALCH');
+  }
+
+  if ((ctx.perks['combo_vault'] ?? 0) > 0 && enemy.kind === 'risk' && ctx.streakMult >= 3.0) {
+    goldBonus += 18;
+    tags.push('+18g VAULT');
+  }
+
+  if (synIds.has('shatter_arc') && ctx.iceTimer > 0) {
+    perkXMults.push({ id: 'shatter_arc', name: 'SHATTER ARC', value: 1.25 });
+    tags.push('x1.25 ARC');
+  }
+
+  if (synIds.has('golden_overload') && ctx.gold >= 100) {
+    perkXMults.push({ id: 'golden_overload', name: 'GOLD OVERLOAD', value: 1.35 });
+    tags.push('x1.35 GOLD');
+  }
+
+  if ((ctx.coreCleanXMult ?? 1.0) > 1.0 && !enemy.hadTypo) {
+    perkXMults.push({ id: 'purist', name: 'PURIST', value: ctx.coreCleanXMult! });
+    tags.push(`x${ctx.coreCleanXMult} PURIST`);
+  }
+
+  if ((ctx.pactScoreMult ?? 1.0) > 1.0) {
+    perkXMults.push({ id: 'blood_bargain', name: 'PACT', value: ctx.pactScoreMult! });
+    tags.push(`x${ctx.pactScoreMult} PACT`);
+  }
+
   // Word-type bonus (Risk/Gold vs Clean)
   let wordTypeBonus = 1.0;
   if (enemy.kind === 'risk') {
@@ -175,8 +304,14 @@ export function calculateKillScore(enemy: Enemy, ctx: ScoringContext): ScoreBrea
   let xProduct = 1;
   for (const m of perkXMults) xProduct *= m.value;
 
-  const total = Math.max(1, Math.round((basePoints + flatChips) * streakMult * xProduct * wordTypeBonus));
-  const goldEarned = enemy.goldValue + goldBonus;
+  const mutScore = ctx.mutatorScoreMult ?? 1.0;
+  const mutGold = ctx.mutatorGoldMult ?? 1.0;
+  if (mutScore > 1.01) {
+    tags.push(`×${mutScore.toFixed(2)} MUT`);
+  }
+
+  const total = Math.max(1, Math.round((basePoints + flatChips) * streakMult * xProduct * wordTypeBonus * mutScore));
+  const goldEarned = Math.round((enemy.goldValue + goldBonus) * mutGold);
 
   return {
     basePoints,

@@ -83,6 +83,10 @@ export function handleKeyInput(engine: GameEngine, e: KeyInputEvent): void {
       engine.toggleDaily();
     } else if (key.toLowerCase() === 's') {
       engine.cycleSoundPreset();
+    } else if (key.toLowerCase() === 'l') {
+      engine.cycleCore();
+    } else if (key.toLowerCase() === 'h') {
+      engine.cycleAscension();
     }
     return;
   }
@@ -101,7 +105,7 @@ export function handleKeyInput(engine: GameEngine, e: KeyInputEvent): void {
   if (phase === 'between_wave') {
     if (key === '1' || key === '2' || key === '3') {
       engine.pickDraftCard(Number(key) - 1);
-    } else if (key === '4' || key === '5' || key === '6') {
+    } else if (key === '4' || key === '5' || key === '6' || key === '7') {
       engine.buyShopOffer(Number(key) - 4);
     } else if (key.toLowerCase() === 'q') {
       engine.buyShopOffer(0);

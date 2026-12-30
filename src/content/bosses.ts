@@ -54,9 +54,35 @@ export const BOSS_BLUEPRINTS: Record<BossArchetype, BossBlueprint> = {
       'clutch the round',
     ],
   },
+  hydra: {
+    archetype: 'hydra',
+    name: 'THE HYDRA',
+    subtitle: 'TRI-HEAD SWARM',
+    basePhrases: [
+      'cut one head',
+      'two more rise',
+      'sever the spine',
+      'venom protocol',
+      'burn the roots',
+    ],
+    chargePhrases: ['sever the core'],
+  },
+  overlord: {
+    archetype: 'overlord',
+    name: 'THE OVERLORD',
+    subtitle: 'SIGNAL JAMMER',
+    basePhrases: [
+      'override lockout',
+      'system breach',
+      'kill the uplink',
+      'silent terminal',
+      'root access lost',
+    ],
+    chargePhrases: ['break the signal'],
+  },
 };
 
 export function getBossForSector(sector: number): BossArchetype {
-  const order: BossArchetype[] = ['mimic', 'scrambler', 'deadline'];
+  const order: BossArchetype[] = ['mimic', 'scrambler', 'deadline', 'hydra', 'overlord'];
   return order[(sector - 1) % order.length];
 }
