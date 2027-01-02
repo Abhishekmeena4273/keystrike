@@ -1,5 +1,4 @@
 User-agent: *
 Allow: /
 
-# Update this URL after deploying to Cloudflare Pages, Vercel, or Netlify
-Sitemap: https://abhishekmeena4273.github.io/keystrike/sitemap.xml
+Sitemap: https://keystrike-5x9.pages.dev/sitemap.xml

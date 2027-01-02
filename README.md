@@ -1,5 +1,7 @@
 # KEYSTRIKE
 
+**Play live:** https://keystrike-5x9.pages.dev/
+
 Pure-keyboard endless typing speed & precision trainer built with **TypeScript**, **HTML5 Canvas**, **Web Audio API**, and **Vite** — zero runtime dependencies, zero mouse required, zero signup.
 
 ## Quick Start

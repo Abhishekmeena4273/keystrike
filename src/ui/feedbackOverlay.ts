@@ -72,7 +72,9 @@ export function renderFeedbackOverlay(
   const textarea = container.querySelector('#feedback-message') as HTMLTextAreaElement | null;
   if (textarea) {
     textarea.value = draftMessage;
-    textarea.focus();
+    window.setTimeout(() => {
+      if (textarea.isConnected) textarea.focus();
+    }, 0);
     textarea.addEventListener('input', () => {
       draftMessage = textarea.value;
     });
