@@ -31,8 +31,9 @@ export interface KeyInputEvent {
 }
 
 /**
- * Pure, DOM-free keyboard router so unit tests can feed synthetic key events
- * directly into the exact same input logic the browser uses.
+ * Pure, DOM-free keyboard router.
+ * NOTE: Space NEVER enters command mode and is silently ignored between words
+ * so standard typing muscle memory is preserved without penalty.
  */
 export function handleKeyInput(engine: GameEngine, e: KeyInputEvent): void {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -42,7 +43,6 @@ export function handleKeyInput(engine: GameEngine, e: KeyInputEvent): void {
   const key = e.key;
   const phase = engine.phase;
 
-  // Prevent browser defaults for navigation/typing keys
   if (
     key === 'Tab' ||
     key === ' ' ||
@@ -67,13 +67,11 @@ export function handleKeyInput(engine: GameEngine, e: KeyInputEvent): void {
       engine.restartRun();
       return;
     }
-    // Any other key cancels restart arm cleanly and continues normally
     engine.cancelRestartArm();
   }
 
-  // Phase-specific routing
   if (phase === 'title') {
-    if (key === 'Enter' || key === ' ') {
+    if (key === 'Enter') {
       engine.startNewRun();
     } else if (key.toLowerCase() === 'p') {
       engine.cycleWordPack();
@@ -83,10 +81,6 @@ export function handleKeyInput(engine: GameEngine, e: KeyInputEvent): void {
       engine.toggleDaily();
     } else if (key.toLowerCase() === 's') {
       engine.cycleSoundPreset();
-    } else if (key.toLowerCase() === 'l') {
-      engine.cycleCore();
-    } else if (key.toLowerCase() === 'h') {
-      engine.cycleAscension();
     }
     return;
   }
@@ -98,36 +92,6 @@ export function handleKeyInput(engine: GameEngine, e: KeyInputEvent): void {
       engine.cycleSoundPreset();
     } else if (key.toLowerCase() === 'q') {
       engine.returnToTitle();
-    }
-    return;
-  }
-
-  if (phase === 'between_wave') {
-    if (key === '1' || key === '2' || key === '3') {
-      engine.pickDraftCard(Number(key) - 1);
-    } else if (key === '4' || key === '5' || key === '6' || key === '7') {
-      engine.buyShopOffer(Number(key) - 4);
-    } else if (key.toLowerCase() === 'q') {
-      engine.buyShopOffer(0);
-    } else if (key.toLowerCase() === 'w') {
-      engine.buyShopOffer(1);
-    } else if (key.toLowerCase() === 'e') {
-      engine.buyShopOffer(2);
-    } else if (key.toLowerCase() === 'r') {
-      engine.rerollCurrentShop();
-    } else if (key === 'Enter') {
-      engine.startNextWave();
-    } else if (key.toLowerCase() === 's') {
-      engine.cycleSoundPreset();
-    }
-    return;
-  }
-
-  if (phase === 'sector_victory') {
-    if (key === 'Enter') {
-      engine.continueEndless();
-    } else if (key.toLowerCase() === 's') {
-      engine.finishRunToSummary(true);
     }
     return;
   }
@@ -149,7 +113,7 @@ export function handleKeyInput(engine: GameEngine, e: KeyInputEvent): void {
       engine.exitCommandMode();
     } else if (key === 'Backspace') {
       engine.backspaceCommand();
-    } else if (key === 'Enter' || key === ' ') {
+    } else if (key === 'Enter') {
       engine.submitCommand(false);
     } else if (key.length === 1 && /[a-z]/i.test(key)) {
       engine.appendCommandChar(key.toLowerCase());
@@ -157,24 +121,18 @@ export function handleKeyInput(engine: GameEngine, e: KeyInputEvent): void {
     return;
   }
 
-  // Dedicated prefix key: '/' from anywhere, OR Space while unlocked!
+  // Dedicated prefix key: '/' ONLY
   if (key === '/') {
     engine.enterCommandMode();
     return;
   }
 
+  // Space only types inside multi-word phrases; otherwise silently ignored
   if (key === ' ') {
     const locked = engine.getLockedEnemy();
     if (locked && locked.word[locked.typedIndex] === ' ') {
-      // Typing a space inside a boss/arcade phrase!
       engine.processCombatChar(' ');
-      return;
     }
-    if (!locked) {
-      engine.enterCommandMode();
-      return;
-    }
-    // Space mid-word when next char is not space: ignore gently instead of false typo
     return;
   }
 
@@ -188,7 +146,6 @@ export function handleKeyInput(engine: GameEngine, e: KeyInputEvent): void {
   }
 
   if (key === 'Backspace') {
-    // Graceful target unlock without punishing progress
     if (engine.lockedEnemyId !== null) {
       engine.unlockTarget();
     }

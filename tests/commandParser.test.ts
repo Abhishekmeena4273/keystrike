@@ -4,9 +4,9 @@ import type { ActiveCommandState } from '../src/core/types';
 
 describe('commandParser', () => {
   const cmds: ActiveCommandState[] = [
-    { id: 'nova', level: 1, cooldownLeft: 0, usesLeftThisWave: 99 },
-    { id: 'ice', level: 1, cooldownLeft: 3.5, usesLeftThisWave: 99 },
-    { id: 'heal', level: 1, cooldownLeft: 0, usesLeftThisWave: 0 },
+    { id: 'nova', level: 1, cooldownLeft: 0 },
+    { id: 'ice', level: 1, cooldownLeft: 3.5 },
+    { id: 'heal', level: 1, cooldownLeft: 0 },
   ];
 
   it('returns all commands on empty buffer and filters by prefix', () => {
@@ -15,10 +15,10 @@ describe('commandParser', () => {
     expect(getCommandMatches('zzz', cmds)).toHaveLength(0);
   });
 
-  it('evaluates cooldown and per-wave readiness accurately', () => {
+  it('evaluates cooldown readiness accurately', () => {
     expect(isCommandReady(cmds[0])).toBe(true);
     expect(isCommandReady(cmds[1])).toBe(false);
-    expect(isCommandReady(cmds[2])).toBe(false);
+    expect(isCommandReady(cmds[2])).toBe(true);
   });
 
   it('resolves exact matches and unique prefixes on manual submit', () => {

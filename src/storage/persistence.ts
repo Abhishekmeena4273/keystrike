@@ -1,5 +1,5 @@
 import type {
-  CoreId,
+  CommandId,
   PersistenceData,
   PersonalBest,
   RunSettings,
@@ -7,15 +7,20 @@ import type {
   SoundPreset,
   WordPackId,
 } from '../core/types';
+import { CONFIG } from '../core/config';
 import { evaluateNewAchievements } from '../content/achievements';
+import {
+  canUnlockNode,
+  canUpgradeNode,
+  getRankForXp,
+  SKILL_NODE_MAP,
+} from '../content/skillTree';
 
 const STORAGE_KEY = 'keystrike_v1';
 
 export interface ExtendedPersistenceData extends PersistenceData {
   settings: PersistenceData['settings'] & {
     strictCase?: boolean;
-    coreId?: CoreId;
-    ascensionLevel?: number;
     themeId?: string;
     switchProfile?: string;
     musicEnabled?: boolean;
@@ -25,69 +30,104 @@ export interface ExtendedPersistenceData extends PersistenceData {
   unlockedAchievements: string[];
   dailyStreak: number;
   lastDailyDate: string | null;
-  ascensionMaxCleared: number;
   customWords: string[];
+  xp: number;
+  skillPoints: number;
+  commandRanks: Partial<Record<CommandId, number>>;
+  equippedCommands: CommandId[];
 }
 
-const DEFAULT_DATA: ExtendedPersistenceData = {
-  version: 1,
-  settings: {
-    wordPack: 'english',
-    adaptiveEnabled: true,
-    soundPreset: 'thock_synth',
-    strictCase: false,
-    coreId: 'striker',
-    ascensionLevel: 0,
-    themeId: 'midnight',
-    switchProfile: 'thock',
-    musicEnabled: false,
-    fontScale: 1,
-    shakeMode: 'full',
-  },
-  bestByKey: {},
-  history: [],
-  lifetimeKeyErrors: {},
-  lifetimeKeyTotals: {},
-  unlockedAchievements: [],
-  dailyStreak: 0,
-  lastDailyDate: null,
-  ascensionMaxCleared: 0,
-  customWords: [],
-};
+function createDefaultData(): ExtendedPersistenceData {
+  return {
+    version: 2,
+    settings: {
+      wordPack: 'english',
+      adaptiveEnabled: true,
+      soundPreset: 'thock_synth',
+      strictCase: false,
+      themeId: 'midnight',
+      switchProfile: 'thock',
+      musicEnabled: false,
+      fontScale: 1,
+      shakeMode: 'full',
+    },
+    bestByKey: {},
+    history: [],
+    lifetimeKeyErrors: {},
+    lifetimeKeyTotals: {},
+    unlockedAchievements: [],
+    dailyStreak: 0,
+    lastDailyDate: null,
+    customWords: [],
+    xp: 0,
+    skillPoints: CONFIG.starterSkillPoints,
+    commandRanks: { pulse: 1 },
+    equippedCommands: ['pulse'],
+  };
+}
 
 export function loadPersistence(): ExtendedPersistenceData {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return structuredClone(DEFAULT_DATA);
-    const parsed = JSON.parse(raw) as Partial<ExtendedPersistenceData>;
-    if (parsed.version !== 1) return structuredClone(DEFAULT_DATA);
+    if (!raw) return createDefaultData();
+    const parsed = JSON.parse(raw) as Record<string, any>;
+    if (!parsed || (parsed.version !== 1 && parsed.version !== 2)) {
+      return createDefaultData();
+    }
+
+    const commandRanks: Partial<Record<CommandId, number>> = {
+      pulse: 1,
+      ...(parsed.commandRanks && typeof parsed.commandRanks === 'object' ? parsed.commandRanks : {}),
+    };
+    const equippedRaw: CommandId[] = Array.isArray(parsed.equippedCommands)
+      ? parsed.equippedCommands.filter((id: string) => (commandRanks[id as CommandId] ?? 0) > 0)
+      : ['pulse'];
+    const equippedCommands = Array.from(new Set(equippedRaw)).slice(0, CONFIG.maxEquippedCommands);
+    if (equippedCommands.length === 0) equippedCommands.push('pulse');
+
+    // Migrate v1 bestByKey entries (wave -> level) cleanly
+    const bestByKey: Record<string, PersonalBest> = {};
+    if (parsed.bestByKey && typeof parsed.bestByKey === 'object') {
+      for (const [k, v] of Object.entries(parsed.bestByKey as Record<string, any>)) {
+        if (!v || typeof v.score !== 'number') continue;
+        bestByKey[k] = {
+          score: v.score,
+          wpm: v.wpm ?? 0,
+          accuracy: v.accuracy ?? 0,
+          level: v.level ?? v.wave ?? 1,
+          date: v.date ?? '',
+        };
+      }
+    }
+
     return {
-      version: 1,
+      version: 2,
       settings: {
         wordPack: (parsed.settings?.wordPack as WordPackId) ?? 'english',
         adaptiveEnabled: parsed.settings?.adaptiveEnabled ?? true,
         soundPreset: (parsed.settings?.soundPreset as SoundPreset) ?? 'thock_synth',
         strictCase: parsed.settings?.strictCase ?? false,
-        coreId: (parsed.settings?.coreId as CoreId) ?? 'striker',
-        ascensionLevel: parsed.settings?.ascensionLevel ?? 0,
         themeId: parsed.settings?.themeId ?? 'midnight',
         switchProfile: parsed.settings?.switchProfile ?? 'thock',
         musicEnabled: parsed.settings?.musicEnabled ?? false,
         fontScale: parsed.settings?.fontScale ?? 1,
         shakeMode: parsed.settings?.shakeMode ?? 'full',
       },
-      bestByKey: parsed.bestByKey ?? {},
+      bestByKey,
       history: Array.isArray(parsed.history) ? parsed.history.slice(0, 20) : [],
       lifetimeKeyErrors: parsed.lifetimeKeyErrors ?? {},
       lifetimeKeyTotals: parsed.lifetimeKeyTotals ?? {},
       unlockedAchievements: Array.isArray(parsed.unlockedAchievements) ? parsed.unlockedAchievements : [],
       dailyStreak: parsed.dailyStreak ?? 0,
       lastDailyDate: parsed.lastDailyDate ?? null,
-      ascensionMaxCleared: parsed.ascensionMaxCleared ?? 0,
       customWords: Array.isArray(parsed.customWords) ? parsed.customWords : [],
+      xp: typeof parsed.xp === 'number' ? parsed.xp : 0,
+      skillPoints: typeof parsed.skillPoints === 'number' ? parsed.skillPoints : CONFIG.starterSkillPoints,
+      commandRanks,
+      equippedCommands,
     };
   } catch {
-    return structuredClone(DEFAULT_DATA);
+    return createDefaultData();
   }
 }
 
@@ -120,13 +160,63 @@ export function getWeakKeys(data: PersistenceData, limit = 5): string[] {
     .map(([k]) => k);
 }
 
+export function getEquippedLoadout(data: ExtendedPersistenceData): Array<{ id: CommandId; level: number }> {
+  return data.equippedCommands
+    .filter((id) => (data.commandRanks[id] ?? 0) > 0)
+    .slice(0, CONFIG.maxEquippedCommands)
+    .map((id) => ({ id, level: data.commandRanks[id] ?? 1 }));
+}
+
+export function unlockCommandNode(data: ExtendedPersistenceData, id: CommandId): boolean {
+  if (!canUnlockNode(id, data.commandRanks, data.skillPoints)) return false;
+  const node = SKILL_NODE_MAP[id];
+  data.skillPoints -= node.unlockCost;
+  data.commandRanks[id] = 1;
+  if (data.equippedCommands.length < CONFIG.maxEquippedCommands && !data.equippedCommands.includes(id)) {
+    data.equippedCommands.push(id);
+  }
+  savePersistence(data);
+  return true;
+}
+
+export function upgradeCommandNode(data: ExtendedPersistenceData, id: CommandId): boolean {
+  if (!canUpgradeNode(id, data.commandRanks, data.skillPoints)) return false;
+  const cur = data.commandRanks[id] ?? 1;
+  const node = SKILL_NODE_MAP[id];
+  data.skillPoints -= node.upgradeCosts[cur - 1];
+  data.commandRanks[id] = cur + 1;
+  savePersistence(data);
+  return true;
+}
+
+export function toggleEquipCommand(data: ExtendedPersistenceData, id: CommandId): boolean {
+  if ((data.commandRanks[id] ?? 0) < 1) return false;
+  const idx = data.equippedCommands.indexOf(id);
+  if (idx !== -1) {
+    if (data.equippedCommands.length <= 1) return false; // Always keep at least 1 command equipped
+    data.equippedCommands.splice(idx, 1);
+    savePersistence(data);
+    return true;
+  }
+  if (data.equippedCommands.length >= CONFIG.maxEquippedCommands) return false;
+  data.equippedCommands.push(id);
+  savePersistence(data);
+  return true;
+}
+
 export function recordRun(
   data: ExtendedPersistenceData,
   settings: RunSettings,
   stats: RunStats,
   wpm: number,
   accuracy: number
-): { isNewBest: boolean; previousBestScore: number; newAchievements: string[] } {
+): {
+  isNewBest: boolean;
+  previousBestScore: number;
+  newAchievements: string[];
+  xpEarned: number;
+  skillPointsEarned: number;
+} {
   const key = getBestKey(settings);
   const prev = data.bestByKey[key];
   const previousBestScore = prev?.score ?? 0;
@@ -137,7 +227,7 @@ export function recordRun(
       score: stats.score,
       wpm,
       accuracy,
-      wave: stats.wave,
+      level: stats.levelReached,
       date: new Date().toISOString().slice(0, 10),
     };
   }
@@ -151,6 +241,19 @@ export function recordRun(
       data.lastDailyDate = today;
     }
   }
+
+  // Award persistent Typing XP & Skill Points on rank-up
+  const xpEarned = Math.max(
+    10,
+    Math.round(stats.kills * 6 + stats.correctChars * 0.4 + stats.bossesDefeated * 45 + (wpm >= 70 ? 20 : 0))
+  );
+  const rankBefore = getRankForXp(data.xp).rank;
+  data.xp += xpEarned;
+  const rankAfter = getRankForXp(data.xp).rank;
+  const skillPointsEarned = Math.max(0, rankAfter - rankBefore);
+  data.skillPoints += skillPointsEarned;
+  stats.xpEarned = xpEarned;
+  stats.skillPointsEarned = skillPointsEarned;
 
   for (const [k, v] of Object.entries(stats.keyErrorCounts)) {
     data.lifetimeKeyErrors[k] = (data.lifetimeKeyErrors[k] ?? 0) + v;
@@ -174,5 +277,5 @@ export function recordRun(
   data.history = data.history.slice(0, 10);
   savePersistence(data);
 
-  return { isNewBest, previousBestScore, newAchievements };
+  return { isNewBest, previousBestScore, newAchievements, xpEarned, skillPointsEarned };
 }

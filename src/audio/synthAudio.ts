@@ -86,15 +86,11 @@ export class SynthAudio {
           this.playComboPluck(streak);
         }
       }),
-      this.bus.on('key:typo', ({ absorbedByLatch }) => {
+      this.bus.on('key:typo', () => {
         if (this.preset === 'mute') return;
-        if (absorbedByLatch) {
-          this.playLatchPing();
-        } else {
-          this.playTypoClunk();
-        }
+        this.playTypoClunk();
       }),
-      this.bus.on('enemy:kill', ({ enemy, doubleKill }) => {
+      this.bus.on('enemy:kill', ({ enemy }) => {
         if (this.preset === 'mute') return;
         if (this.preset === 'thock_only') {
           this.playThock(1.35);
@@ -108,7 +104,7 @@ export class SynthAudio {
             : enemy.kind === 'brute' || enemy.kind === 'juggernaut'
             ? 'brute'
             : 'normal',
-          doubleKill
+          false
         );
       }),
       this.bus.on('command:cast', ({ id }) => {
@@ -127,15 +123,19 @@ export class SynthAudio {
         if (this.preset === 'mute') return;
         this.playCoreHit();
       }),
-      this.bus.on('wave:clear', () => {
+      this.bus.on('level:up', () => {
         if (this.preset !== 'thock_synth') return;
         this.playWaveClearFanfare();
+      }),
+      this.bus.on('boss:spawn', () => {
+        if (this.preset !== 'thock_synth') return;
+        this.playBossPhaseShift();
       }),
       this.bus.on('boss:phase', () => {
         if (this.preset !== 'thock_synth') return;
         this.playBossPhaseShift();
       }),
-      this.bus.on('weapon:fire', () => {
+      this.bus.on('fx:beam', () => {
         if (this.preset !== 'thock_synth') return;
         this.playWeaponTick();
       })
@@ -293,22 +293,6 @@ export class SynthAudio {
       o.start(t);
       o.stop(t + 0.13);
     }
-  }
-
-  private playLatchPing(): void {
-    const ctx = this.ensureCtx();
-    if (!ctx) return;
-    const t = ctx.currentTime;
-    const o = ctx.createOscillator();
-    o.type = 'triangle';
-    o.frequency.setValueAtTime(440, t);
-    o.frequency.exponentialRampToValueAtTime(660, t + 0.08);
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.09, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
-    o.connect(g).connect(ctx.destination);
-    o.start(t);
-    o.stop(t + 0.13);
   }
 
   private playCommandCast(id: CommandId): void {

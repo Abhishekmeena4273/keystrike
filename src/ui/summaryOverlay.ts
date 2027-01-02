@@ -4,13 +4,13 @@ import type { GameEngine } from '../core/engine';
 export function renderSummaryOverlay(
   container: HTMLElement,
   snap: GameSnapshot,
-  engine: GameEngine
+  engine: GameEngine,
+  onOpenSkillTree?: () => void
 ): void {
   const s = snap.stats;
   const consistency = computeConsistency(s.wpmHistory);
   const sparkSvg = buildSparklineSvg(s.wpmHistory);
 
-  // Per-key error heatmap sorted worst -> best
   const worstKeys = Object.entries(s.keyErrorCounts)
     .filter(([, errs]) => errs > 0)
     .sort((a, b) => b[1] - a[1])
@@ -27,6 +27,8 @@ export function renderSummaryOverlay(
           </div>`;
         })
         .join('')
+    : s.typos > 0
+    ? `<span style="color:#f59e0b;font-size:0.82rem">${s.typos} unmatched typo${s.typos === 1 ? '' : 's'} — pressed keys with no matching target locked.</span>`
     : `<span style="color:#3fb950;font-size:0.82rem">Flawless run — zero typos recorded!</span>`;
 
   container.innerHTML = `
@@ -34,20 +36,23 @@ export function renderSummaryOverlay(
       <div class="summary-card">
         <div class="summary-title">
           <div>
-            <h2 style="color:${s.victory ? '#3fb950' : '#f43f5e'}">
-              ${s.victory ? 'VICTORY!' : 'CORE BREACHED'}
-            </h2>
+            <h2 style="color:#f43f5e">CORE BREACHED</h2>
             <div style="font-size:0.78rem;color:#8b949e;margin-top:2px">
-              SECTOR ${s.sector} · WAVE ${s.wave} · SEED ${s.seed} · ${formatDuration(s.elapsedSec)}
+              LEVEL ${s.levelReached} · ${s.bossesDefeated} BOSS${s.bossesDefeated === 1 ? '' : 'ES'} · SEED ${s.seed} · ${formatDuration(s.elapsedSec)}
             </div>
           </div>
-          ${
-            snap.isNewBest
-              ? `<div class="title-pb">★ NEW PERSONAL BEST!</div>`
-              : snap.previousBestScore > 0
-              ? `<div style="font-size:0.8rem;color:#8b949e">PB: ${snap.previousBestScore.toLocaleString()}</div>`
-              : ''
-          }
+          <div style="text-align:right;display:flex;flex-direction:column;gap:4px;align-items:flex-end">
+            ${
+              snap.isNewBest
+                ? `<div class="title-pb">★ NEW PERSONAL BEST!</div>`
+                : snap.previousBestScore > 0
+                ? `<div style="font-size:0.8rem;color:#8b949e">PB: ${snap.previousBestScore.toLocaleString()}</div>`
+                : ''
+            }
+            <div style="font-size:0.78rem;color:var(--cyan);font-weight:700">
+              +${s.xpEarned} XP${s.skillPointsEarned > 0 ? ` · <span style="color:var(--gold)">+${s.skillPointsEarned} SP!</span>` : ''}
+            </div>
+          </div>
         </div>
 
         <div class="summary-grid">
@@ -76,8 +81,8 @@ export function renderSummaryOverlay(
             <div class="m-val" style="color:#f59e0b">×${s.peakMultiplier.toFixed(2)}</div>
           </div>
           <div class="metric">
-            <div class="m-label">BIGGEST HIT</div>
-            <div class="m-val" style="color:#f59e0b">${s.biggestHit.toLocaleString()}</div>
+            <div class="m-label">LEVEL / BOSSES</div>
+            <div class="m-val" style="color:#f43f5e">${s.levelReached} <span style="font-size:0.85rem;color:#8b949e">/ ${s.bossesDefeated}&nbsp;<span style="opacity:0.85">☠</span></span></div>
           </div>
           <div class="metric">
             <div class="m-label">KILLS / TYPOS</div>
@@ -95,15 +100,19 @@ export function renderSummaryOverlay(
           <div class="heatmap-row">${heatmapHtml}</div>
         </div>
 
-        <div style="display:flex;justify-content:space-between;align-items:center;padding-top:4px">
+        <div style="display:flex;justify-content:space-between;align-items:center;padding-top:4px;gap:10px">
           <button class="action-btn" data-action="title">[ESC] TITLE</button>
-          <button class="action-btn primary" data-action="restart">[ENTER] RUN IT BACK</button>
+          <div style="display:flex;gap:10px">
+            <button class="action-btn gold" data-action="skills">[T] SKILL TREE</button>
+            <button class="action-btn primary" data-action="restart">[ENTER] RUN IT BACK</button>
+          </div>
         </div>
       </div>
     </div>
   `;
 
   container.querySelector('[data-action="title"]')?.addEventListener('click', () => engine.returnToTitle());
+  container.querySelector('[data-action="skills"]')?.addEventListener('click', () => onOpenSkillTree?.());
   container.querySelector('[data-action="restart"]')?.addEventListener('click', () => engine.restartRun());
 }
 

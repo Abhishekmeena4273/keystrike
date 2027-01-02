@@ -1,10 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { evaluateNewAchievements, ACHIEVEMENTS } from '../src/content/achievements';
-import { getAscensionDef } from '../src/content/ascensions';
 import { getWeakKeys, loadPersistence } from '../src/storage/persistence';
 
-describe('Phase 7 achievements, ascensions & weak keys', () => {
-  it('unlocks achievements accurately without duplicates', () => {
+describe('Phase 7 achievements & weak keys', () => {
+  it('unlocks endless achievements accurately without duplicates', () => {
     const unlocked = new Set<string>(['first_blood']);
     const fresh = evaluateNewAchievements(
       unlocked,
@@ -14,20 +13,23 @@ describe('Phase 7 achievements, ascensions & weak keys', () => {
         wordPack: 'english',
         adaptiveEnabled: false,
         score: 55000,
-        sector: 3,
-        wave: 15,
+        levelReached: 12,
         kills: 105,
+        bossesDefeated: 2,
         correctChars: 500,
         totalKeystrokes: 500,
         typos: 0,
         maxStreak: 130,
-        peakMultiplier: 5.5,
+        peakMultiplier: 5.0,
+        peakWpm: 108,
         biggestHit: 2500,
         elapsedSec: 200,
+        xpEarned: 300,
+        skillPointsEarned: 1,
         wpmHistory: [90, 105],
         keyErrorCounts: {},
         keyTotalCounts: {},
-        victory: true,
+        maxSimultaneousBosses: 2,
       },
       108,
       100,
@@ -36,25 +38,20 @@ describe('Phase 7 achievements, ascensions & weak keys', () => {
     expect(fresh).not.toContain('first_blood');
     expect(fresh).toEqual(
       expect.arrayContaining([
-        'sector_3',
+        'level_5',
+        'level_10',
+        'boss_1',
+        'multi_boss',
         'wpm_100',
         'zero_typos',
         'score_50k',
         'big_hit_2k',
         'streak_120',
         'mult_5',
-        'kills_100',
         'daily_3',
       ])
     );
     expect(ACHIEVEMENTS.length).toBeGreaterThanOrEqual(18);
-  });
-
-  it('scales ascension heat definitions cleanly', () => {
-    const h0 = getAscensionDef(0);
-    const h5 = getAscensionDef(5);
-    expect(h5.enemySpeedMult).toBeGreaterThan(h0.enemySpeedMult);
-    expect(h5.scoreMult).toBeGreaterThan(h0.scoreMult);
   });
 
   it('extracts worst weak keys from lifetime stats', () => {

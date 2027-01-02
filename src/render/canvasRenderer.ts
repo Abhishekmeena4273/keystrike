@@ -1,7 +1,7 @@
 import type { TypedEventBus } from '../core/events';
-import type { ActiveWeaponState, Enemy, GameSnapshot } from '../core/types';
+import type { Enemy, GameSnapshot } from '../core/types';
 import { CONFIG } from '../core/config';
-import { getSectorBiome, type SectorBiome } from './biomes';
+import { getBiomeForLevel, type SectorBiome } from './biomes';
 import { resolvePlaqueOverlaps, type PlaqueBox } from './plaqueLayout';
 import { THEME_MAP, THEMES } from './themes';
 
@@ -71,6 +71,8 @@ export class CanvasRenderer {
   private floaters: ScoreFloater[] = [];
   private stars: Star[] = [];
   private textWidthCache = new Map<string, number>();
+  private lastPlaqueTopById = new Map<number, number>();
+  private activeBossCount = 0;
   private typoFlash = 0;
   private time = 0;
   private fontScale = 1;
@@ -121,8 +123,8 @@ export class CanvasRenderer {
     this.canvas.height = Math.floor(this.height * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.cx = this.width / 2;
-    this.cy = this.height / 2 + 8;
-    this.arenaRadius = Math.max(180, Math.min(this.width, this.height) * 0.45);
+    this.cy = this.height / 2 + 12;
+    this.arenaRadius = Math.max(180, Math.min(this.width, this.height) * 0.44);
     this.textWidthCache.clear();
   }
 
@@ -168,18 +170,8 @@ export class CanvasRenderer {
         });
         this.spawnBurst(pos.x, pos.y, killed ? 14 : 4, color, killed ? 190 : 95);
       }),
-      this.bus.on('key:typo', ({ absorbedByLatch }) => {
-        if (!absorbedByLatch) {
-          this.typoFlash = 0.22;
-        } else {
-          this.shockwaves.push({
-            radius: this.arenaRadius * 0.12,
-            maxRadius: this.arenaRadius * 0.45,
-            life: 0.28,
-            maxLife: 0.28,
-            color: '#38bdf8',
-          });
-        }
+      this.bus.on('key:typo', () => {
+        this.typoFlash = 0.22;
       }),
       this.bus.on('enemy:kill', ({ enemy }) => {
         const pos = this.polarToXY(enemy.angle, enemy.distance);
@@ -207,8 +199,7 @@ export class CanvasRenderer {
           enemy.kind === 'boss' ? 320 : 210
         );
       }),
-      this.bus.on('weapon:fire', ({ id, targets }) => {
-        const color = id === 'coil' ? '#a78bfa' : id === 'mortar' ? '#f59e0b' : '#38bdf8';
+      this.bus.on('fx:beam', ({ color, targets, width }) => {
         for (const t of targets) {
           const pos = this.polarToXY(t.angle, t.distance);
           this.lasers.push({
@@ -216,10 +207,10 @@ export class CanvasRenderer {
             y1: this.cy,
             x2: pos.x,
             y2: pos.y,
-            life: 0.24,
-            maxLife: 0.24,
+            life: 0.26,
+            maxLife: 0.26,
             color,
-            width: 3,
+            width: width ?? 3.2,
           });
         }
       }),
@@ -232,17 +223,24 @@ export class CanvasRenderer {
           color,
         });
       }),
-      this.bus.on('score:pop', ({ angle, distance, text, sub, color, big }) => {
+      this.bus.on('score:pop', ({ enemyId, isBoss, angle, distance, text, sub, color, big }) => {
         const pos = this.polarToXY(angle, distance);
+        // Spawn strictly ABOVE the word plaque so popups NEVER cover enemy letters!
+        const cachedTop = enemyId !== undefined ? this.lastPlaqueTopById.get(enemyId) : undefined;
+        const fallbackTop = pos.y - (isBoss ? 66 : 44);
+        const topY = cachedTop !== undefined ? Math.min(cachedTop, fallbackTop) : fallbackTop;
+        const safeMinY = 82 + this.activeBossCount * 34;
+        const startY = Math.max(safeMinY, topY - (sub ? 28 : 18));
+
         this.floaters.push({
           x: pos.x,
-          y: pos.y - 16,
-          vy: big ? -52 : -38,
+          y: startY,
+          vy: big ? -48 : -38,
           text,
           sub,
           color,
-          life: big ? 1.15 : 0.85,
-          maxLife: big ? 1.15 : 0.85,
+          life: big ? 1.1 : 0.85,
+          maxLife: big ? 1.1 : 0.85,
           big: !!big,
         });
       }),
@@ -251,6 +249,7 @@ export class CanvasRenderer {
         this.lasers = [];
         this.shockwaves = [];
         this.floaters = [];
+        this.lastPlaqueTopById.clear();
         this.typoFlash = 0;
       })
     );
@@ -319,16 +318,22 @@ export class CanvasRenderer {
 
   render(snap: GameSnapshot): void {
     const ctx = this.ctx;
-    const biome = getSectorBiome(snap.sector);
+    const biome = getBiomeForLevel(snap.level);
+    this.activeBossCount = snap.enemies.filter((e) => e.kind === 'boss').length;
     ctx.save();
 
-    // Sector biome backdrop (custom theme overrides bg for full harmony!)
     const activeTheme = THEME_MAP[this.themeId] ?? THEMES[0];
     const baseBg = this.themeId === 'midnight' ? biome.bg : activeTheme.vars['--bg'];
-    ctx.fillStyle = snap.iceTimer > 0 ? '#0c1622' : snap.overdriveTimer > 0 ? '#18120c' : baseBg;
+    ctx.fillStyle =
+      snap.iceTimer > 0
+        ? '#0c1622'
+        : snap.timeSlowTimer > 0
+        ? '#140e22'
+        : snap.overdriveTimer > 0
+        ? '#18120c'
+        : baseBg;
     ctx.fillRect(0, 0, this.width, this.height);
 
-    // Subtle biome radial atmosphere
     const atm = ctx.createRadialGradient(
       this.cx,
       this.cy,
@@ -342,7 +347,6 @@ export class CanvasRenderer {
     ctx.fillStyle = atm;
     ctx.fillRect(0, 0, this.width, this.height);
 
-    // Subtle directional micro-shake
     const effectiveShake = snap.shakeMag * this.shakeScale;
     if (effectiveShake > 0.2) {
       const sx = (Math.random() * 2 - 1) * effectiveShake;
@@ -350,34 +354,24 @@ export class CanvasRenderer {
       ctx.translate(sx, sy);
     }
 
-    // Ambient orbital starfield & radar rings
     this.drawAmbientStars(ctx, biome, snap);
     this.drawArenaRings(ctx, biome, snap);
-
-    // Lasers & shockwaves (BELOW text layer!)
     this.drawShockwaves(ctx);
     this.drawLasers(ctx);
     this.drawParticles(ctx);
 
-    // Player core + orbiting auto-weapons
-    if (snap.phase === 'playing' || snap.phase === 'paused' || snap.phase === 'between_wave') {
+    if (snap.phase === 'playing' || snap.phase === 'paused') {
       this.drawDangerArcs(ctx, snap);
-      this.drawOrbitingWeapons(ctx, snap.weapons, snap.enemies);
       this.drawPlayerCore(ctx, snap, biome);
     }
 
-    // Enemy geometric silhouettes (BELOW text layer!)
     for (const e of snap.enemies) {
       this.drawEnemyBody(ctx, e, e.id === snap.lockedEnemyId);
     }
 
-    // DEDICATED TOPMOST TEXT LAYER with collision-avoidance solver
     this.drawDeoverlappedPlaques(ctx, snap);
-
-    // Floating score breakdown popups
     this.drawFloaters(ctx);
 
-    // Subtle red edge flash on Hardcore Typo
     if (this.typoFlash > 0) {
       const alpha = (this.typoFlash / 0.22) * 0.24;
       const grad = ctx.createRadialGradient(
@@ -398,7 +392,7 @@ export class CanvasRenderer {
   }
 
   private drawAmbientStars(ctx: CanvasRenderingContext2D, biome: SectorBiome, snap: GameSnapshot): void {
-    const speedBoost = snap.overdriveTimer > 0 ? 1.8 : 1.0;
+    const speedBoost = snap.overdriveTimer > 0 ? 1.8 : snap.timeSlowTimer > 0 ? 0.35 : 1.0;
     ctx.fillStyle = biome.starColor;
     for (const s of this.stars) {
       const pos = this.polarToXY(s.angle + this.time * 0.01 * speedBoost, s.dist);
@@ -418,26 +412,32 @@ export class CanvasRenderer {
       ctx.arc(this.cx, this.cy, this.arenaRadius * r, 0, Math.PI * 2);
       ctx.strokeStyle =
         snap.iceTimer > 0
-          ? 'rgba(103, 232, 249, 0.14)'
+          ? 'rgba(103, 232, 249, 0.16)'
+          : snap.timeSlowTimer > 0
+          ? 'rgba(192, 132, 252, 0.15)'
           : snap.overdriveTimer > 0
-          ? 'rgba(245, 158, 11, 0.14)'
+          ? 'rgba(245, 158, 11, 0.15)'
           : `rgba(${biome.ringRgb}, 0.10)`;
       ctx.stroke();
     }
 
-    // Crosshair tick axes
     ctx.strokeStyle = `rgba(${biome.ringRgb}, 0.06)`;
     for (let i = 0; i < 4; i++) {
       const a = (i * Math.PI) / 2;
       ctx.beginPath();
-      ctx.moveTo(this.cx + Math.cos(a) * this.arenaRadius * 0.14, this.cy + Math.sin(a) * this.arenaRadius * 0.14);
-      ctx.lineTo(this.cx + Math.cos(a) * this.arenaRadius * 0.96, this.cy + Math.sin(a) * this.arenaRadius * 0.96);
+      ctx.moveTo(
+        this.cx + Math.cos(a) * this.arenaRadius * 0.14,
+        this.cy + Math.sin(a) * this.arenaRadius * 0.14
+      );
+      ctx.lineTo(
+        this.cx + Math.cos(a) * this.arenaRadius * 0.96,
+        this.cy + Math.sin(a) * this.arenaRadius * 0.96
+      );
       ctx.stroke();
     }
 
-    // Subtle radar sweep cone
     if (snap.phase === 'playing') {
-      const sweepAngle = this.time * (snap.iceTimer > 0 ? 0.15 : 0.65);
+      const sweepAngle = this.time * (snap.iceTimer > 0 ? 0.15 : snap.timeSlowTimer > 0 ? 0.25 : 0.65);
       ctx.save();
       ctx.translate(this.cx, this.cy);
       ctx.rotate(sweepAngle);
@@ -450,10 +450,9 @@ export class CanvasRenderer {
       ctx.restore();
     }
 
-    // Subtle danger perimeter around core
     ctx.beginPath();
     ctx.arc(this.cx, this.cy, this.arenaRadius * CONFIG.coreRadiusNorm, 0, Math.PI * 2);
-    ctx.strokeStyle = snap.coreHp === 1 ? 'rgba(244, 63, 94, 0.52)' : `rgba(${biome.ringRgb}, 0.30)`;
+    ctx.strokeStyle = snap.coreHp === 1 ? 'rgba(244, 63, 94, 0.56)' : `rgba(${biome.ringRgb}, 0.30)`;
     ctx.setLineDash([4, 6]);
     ctx.stroke();
     ctx.setLineDash([]);
@@ -462,113 +461,13 @@ export class CanvasRenderer {
   private drawDangerArcs(ctx: CanvasRenderingContext2D, snap: GameSnapshot): void {
     const r = this.arenaRadius * (CONFIG.coreRadiusNorm + 0.025);
     for (const e of snap.enemies) {
-      if (e.kind === 'decoy' || e.distance > 0.42) continue;
-      const urgency = Math.max(0.2, Math.min(1, (0.42 - e.distance) / 0.3));
+      if (e.kind === 'decoy' || e.distance > 0.44) continue;
+      const urgency = Math.max(0.2, Math.min(1, (0.44 - e.distance) / 0.3));
       ctx.beginPath();
-      ctx.arc(this.cx, this.cy, r, e.angle - 0.22, e.angle + 0.22);
+      ctx.arc(this.cx, this.cy, r, e.angle - 0.24, e.angle + 0.24);
       ctx.strokeStyle = `rgba(244, 63, 94, ${(0.25 + urgency * 0.65).toFixed(2)})`;
-      ctx.lineWidth = 2 + urgency * 2.5;
+      ctx.lineWidth = (e.kind === 'boss' ? 3.5 : 2) + urgency * 2.5;
       ctx.stroke();
-    }
-  }
-
-  private drawOrbitingWeapons(
-    ctx: CanvasRenderingContext2D,
-    weapons: ActiveWeaponState[],
-    enemies: Enemy[]
-  ): void {
-    const baseR = Math.max(20, this.arenaRadius * 0.072) + 22;
-    const closest = enemies
-      .filter((e) => e.kind !== 'decoy')
-      .sort((a, b) => a.distance - b.distance)[0];
-
-    for (const w of weapons) {
-      const firing = w.pulseTimer > 0;
-      if (w.id === 'blade') {
-        const count = 2 + w.level;
-        const r = baseR + 10;
-        ctx.save();
-        ctx.translate(this.cx, this.cy);
-        ctx.rotate(this.time * (firing ? 6.0 : 1.6));
-        for (let i = 0; i < count; i++) {
-          const a = (i / count) * Math.PI * 2;
-          ctx.beginPath();
-          ctx.arc(0, 0, r, a, a + 0.42);
-          ctx.strokeStyle = firing ? '#fde047' : 'rgba(56, 189, 248, 0.55)';
-          ctx.lineWidth = firing ? 4 : 2.5;
-          ctx.stroke();
-        }
-        ctx.restore();
-      } else if (w.id === 'sentry') {
-        const orbitA = this.time * 0.9;
-        const sx = this.cx + Math.cos(orbitA) * baseR;
-        const sy = this.cy + Math.sin(orbitA) * baseR;
-        const aimA = closest
-          ? Math.atan2(this.polarToXY(closest.angle, closest.distance).y - sy, this.polarToXY(closest.angle, closest.distance).x - sx)
-          : orbitA;
-        ctx.save();
-        ctx.translate(sx, sy);
-        ctx.rotate(aimA);
-        ctx.fillStyle = firing ? '#ffffff' : '#38bdf8';
-        ctx.fillRect(-4, -4, 8, 8);
-        ctx.fillRect(3, -1.5, 7, 3);
-        ctx.restore();
-      } else if (w.id === 'coil') {
-        const orbitA = -this.time * 1.15;
-        for (let i = 0; i < 2; i++) {
-          const a = orbitA + i * Math.PI;
-          const x = this.cx + Math.cos(a) * (baseR + 5);
-          const y = this.cy + Math.sin(a) * (baseR + 5);
-          ctx.beginPath();
-          ctx.arc(x, y, firing ? 5 : 3.5, 0, Math.PI * 2);
-          ctx.fillStyle = firing ? '#f5f3ff' : '#a78bfa';
-          ctx.fill();
-        }
-      } else if (w.id === 'mortar') {
-        const orbitA = this.time * 0.45 + Math.PI * 0.5;
-        const x = this.cx + Math.cos(orbitA) * (baseR + 14);
-        const y = this.cy + Math.sin(orbitA) * (baseR + 14);
-        ctx.beginPath();
-        ctx.arc(x, y, firing ? 7 : 5, 0, Math.PI * 2);
-        ctx.fillStyle = firing ? '#fde047' : '#f59e0b';
-        ctx.fill();
-        ctx.strokeStyle = '#161b22';
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-      } else if (w.id === 'rail') {
-        const orbitA = -this.time * 0.7 + 1.2;
-        const x = this.cx + Math.cos(orbitA) * (baseR + 18);
-        const y = this.cy + Math.sin(orbitA) * (baseR + 18);
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(orbitA);
-        ctx.fillStyle = firing ? '#ffffff' : '#22d3ee';
-        ctx.fillRect(-6, -2, 12, 4);
-        ctx.restore();
-      } else if (w.id === 'drone') {
-        const orbitA = this.time * 2.1 + 2.4;
-        const x = this.cx + Math.cos(orbitA) * (baseR + 22);
-        const y = this.cy + Math.sin(orbitA) * (baseR + 22);
-        ctx.beginPath();
-        ctx.moveTo(x + Math.cos(orbitA) * 6, y + Math.sin(orbitA) * 6);
-        ctx.lineTo(x + Math.cos(orbitA + 2.4) * 5, y + Math.sin(orbitA + 2.4) * 5);
-        ctx.lineTo(x + Math.cos(orbitA - 2.4) * 5, y + Math.sin(orbitA - 2.4) * 5);
-        ctx.closePath();
-        ctx.fillStyle = firing ? '#fde047' : '#3fb950';
-        ctx.fill();
-      } else if (w.id === 'mines') {
-        const mineR = this.arenaRadius * 0.23;
-        const count = 3 + w.level;
-        for (let i = 0; i < count; i++) {
-          const a = (i / count) * Math.PI * 2 + this.time * 0.2;
-          const x = this.cx + Math.cos(a) * mineR;
-          const y = this.cy + Math.sin(a) * mineR;
-          ctx.beginPath();
-          ctx.arc(x, y, firing ? 4.5 : 3, 0, Math.PI * 2);
-          ctx.fillStyle = firing ? '#fb923c' : 'rgba(251, 146, 60, 0.72)';
-          ctx.fill();
-        }
-      }
     }
   }
 
@@ -576,12 +475,13 @@ export class CanvasRenderer {
     const coreR = Math.max(20, this.arenaRadius * 0.072);
     const pulse = 1 + Math.sin(this.time * (snap.overdriveTimer > 0 ? 10 : 3.2)) * 0.05;
 
-    // Aura glow scaled by multiplier!
     const auraColor =
       snap.overdriveTimer > 0
         ? 'rgba(245, 158, 11, 0.28)'
         : snap.iceTimer > 0
         ? 'rgba(103, 232, 249, 0.24)'
+        : snap.timeSlowTimer > 0
+        ? 'rgba(192, 132, 252, 0.22)'
         : snap.streakMult >= 3
         ? 'rgba(167, 139, 250, 0.24)'
         : 'rgba(56, 189, 248, 0.16)';
@@ -601,7 +501,6 @@ export class CanvasRenderer {
     ctx.arc(this.cx, this.cy, coreR * 2.9, 0, Math.PI * 2);
     ctx.fill();
 
-    // Inner core polygon
     ctx.save();
     ctx.translate(this.cx, this.cy);
     ctx.rotate(this.time * (0.4 + snap.streakMult * 0.15));
@@ -627,7 +526,6 @@ export class CanvasRenderer {
       : biome.accent;
     ctx.stroke();
 
-    // Inner diamond glint
     ctx.rotate(-this.time * 0.9);
     ctx.beginPath();
     ctx.moveTo(0, -coreR * 0.4);
@@ -646,12 +544,6 @@ export class CanvasRenderer {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('/', this.cx, this.cy);
-    } else if (snap.safetyLatchReady) {
-      ctx.beginPath();
-      ctx.arc(this.cx, this.cy, coreR + 7, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.5)';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
     }
   }
 
@@ -676,7 +568,7 @@ export class CanvasRenderer {
       size = 13;
       color = '#fb923c';
     } else if (e.kind === 'juggernaut') {
-      size = 17;
+      size = (e.armorLayers ?? 0) > 0 ? 17 : 12;
       color = '#facc15';
     } else if (e.kind === 'siphon') {
       size = 13;
@@ -702,7 +594,6 @@ export class CanvasRenderer {
       color = '#ffffff';
     }
 
-    // Tether line when locked
     if (isLocked) {
       ctx.beginPath();
       ctx.moveTo(this.cx, this.cy);
@@ -719,15 +610,17 @@ export class CanvasRenderer {
     if (e.isShielded) {
       ctx.beginPath();
       ctx.arc(0, 0, size + 10, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(245, 158, 11, 0.78)';
-      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.85)';
+      ctx.lineWidth = 2.8;
+      ctx.setLineDash([6, 4]);
       ctx.stroke();
+      ctx.setLineDash([]);
     }
 
     ctx.beginPath();
     if (e.kind === 'boss') {
       for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2 + this.time * 0.6;
+        const a = (i / 8) * Math.PI * 2 + this.time * 0.65;
         const r = i % 2 === 0 ? size : size * 0.72;
         if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
         else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
@@ -749,7 +642,6 @@ export class CanvasRenderer {
       ctx.lineTo(-size, size * 0.8);
       ctx.closePath();
     } else if (e.kind === 'brute' || e.kind === 'juggernaut') {
-      // Heavy octagon silhouette
       for (let i = 0; i < 8; i++) {
         const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
         if (i === 0) ctx.moveTo(Math.cos(a) * size, Math.sin(a) * size);
@@ -757,7 +649,6 @@ export class CanvasRenderer {
       }
       ctx.closePath();
     } else if (e.kind === 'bomber') {
-      // Volatile spiked star
       for (let i = 0; i < 10; i++) {
         const a = (i / 10) * Math.PI * 2 + this.time * 1.4;
         const r = i % 2 === 0 ? size * 1.1 : size * 0.6;
@@ -766,13 +657,11 @@ export class CanvasRenderer {
       }
       ctx.closePath();
     } else if (e.kind === 'splitter') {
-      // Twin-lobe diamond pair
       ctx.rect(-size * 0.85, -size * 0.5, size * 0.7, size);
       ctx.rect(size * 0.15, -size * 0.5, size * 0.7, size);
     } else if (e.kind === 'siphon') {
       ctx.arc(0, 0, size, 0, Math.PI * 2);
     } else {
-      // Grunt hexagon silhouette
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2;
         if (i === 0) ctx.moveTo(Math.cos(a) * size, Math.sin(a) * size);
@@ -787,7 +676,6 @@ export class CanvasRenderer {
     ctx.strokeStyle = isLocked ? '#3fb950' : color;
     ctx.stroke();
 
-    // Inner core pip for brute / armor ring for juggernaut / siphon pulse
     if (e.kind === 'brute' || e.kind === 'juggernaut') {
       ctx.beginPath();
       ctx.arc(0, 0, size * 0.38, 0, Math.PI * 2);
@@ -807,17 +695,31 @@ export class CanvasRenderer {
       ctx.strokeStyle = 'rgba(192, 132, 252, 0.5)';
       ctx.lineWidth = 1.5;
       ctx.stroke();
+    } else if (e.kind === 'boss') {
+      // Compact inline HP pips directly below the boss body (great for multi-boss readability)
+      const pipW = 10;
+      const pipGap = 3;
+      const totalW = e.maxHp * pipW + (e.maxHp - 1) * pipGap;
+      const startX = -totalW / 2;
+      const pipY = size + 7;
+      for (let i = 0; i < e.maxHp; i++) {
+        ctx.fillStyle = i < e.hp ? '#f43f5e' : 'rgba(244, 63, 94, 0.2)';
+        ctx.fillRect(startX + i * (pipW + pipGap), pipY, pipW, 4);
+      }
     }
     ctx.restore();
   }
 
   private drawDeoverlappedPlaques(ctx: CanvasRenderingContext2D, snap: GameSnapshot): void {
     const boxes: PlaqueBox[] = [];
-    const meta = new Map<number, { enemy: Enemy; isLocked: boolean; font: string; fontSize: number; padX: number }>();
+    const meta = new Map<
+      number,
+      { enemy: Enemy; isLocked: boolean; font: string; fontSize: number; padX: number }
+    >();
 
     for (const e of snap.enemies) {
       const isLocked = e.id === snap.lockedEnemyId;
-      const fontSize = Math.round((e.kind === 'boss' ? 20 : isLocked ? 18 : 15) * this.fontScale);
+      const fontSize = Math.round((e.kind === 'boss' ? 19 : isLocked ? 18 : 15) * this.fontScale);
       const font = `${isLocked || e.kind === 'boss' ? '800' : '700'} ${fontSize}px "JetBrains Mono", ui-monospace, monospace`;
       const textWidth = this.measureCached(e.word, font);
       const padX = 10;
@@ -828,21 +730,27 @@ export class CanvasRenderer {
       const shimmer = e.kind === 'decoy' ? Math.sin(this.time * 18 + e.id) * 3 : 0;
       const jolt = e.hitShake > 0 ? (Math.random() * 2 - 1) * e.hitShake * 2.5 : 0;
       const idealX = pos.x + shimmer + jolt - boxW / 2;
-      const idealY = pos.y - (e.kind === 'boss' ? 38 : 22) - boxH / 2;
+      const idealY = pos.y - (e.kind === 'boss' ? 40 : 24) - boxH / 2;
 
       boxes.push({ id: e.id, x: idealX, y: idealY, w: boxW, h: boxH, pinned: isLocked });
       meta.set(e.id, { enemy: e, isLocked, font, fontSize, padX });
     }
 
+    // Reserve top space for HUD + translucent stacked boss bars so NO word sits behind boss bars!
+    const topSafeY = 78 + this.activeBossCount * 36;
     const resolved = resolvePlaqueOverlaps(boxes, {
       minX: 8,
       maxX: this.width - 8,
-      minY: 76,
+      minY: topSafeY,
       maxY: this.height - 82,
     });
 
+    this.lastPlaqueTopById.clear();
+    for (const b of resolved) {
+      this.lastPlaqueTopById.set(b.id, b.y);
+    }
+
     const hasJammer = snap.enemies.some((e) => e.kind === 'jammer');
-    // Draw unlocked first, then locked strictly on top
     const unlocked = resolved.filter((b) => !meta.get(b.id)!.isLocked);
     for (const b of unlocked) {
       const m = meta.get(b.id)!;
@@ -901,7 +809,6 @@ export class CanvasRenderer {
     const textY = box.y + box.h / 2 + 0.5;
     for (let i = 0; i < e.word.length; i++) {
       const rawCh = e.word[i];
-      // Jammer mildly glints 1 non-leading character on unlocked neighbor words only
       const isGlitched =
         glitchMask &&
         !isLocked &&
@@ -917,7 +824,13 @@ export class CanvasRenderer {
         ctx.fillStyle = e.kind === 'risk' ? '#fde047' : '#ffffff';
         ctx.fillRect(cursorX, box.y + box.h - 4, Math.max(cw, 7), 2.5);
       } else {
-        ctx.fillStyle = isGlitched ? '#f472b6' : e.kind === 'risk' ? '#fcd34d' : e.kind === 'decoy' ? '#9ca3af' : '#c9d1d9';
+        ctx.fillStyle = isGlitched
+          ? '#f472b6'
+          : e.kind === 'risk'
+          ? '#fcd34d'
+          : e.kind === 'decoy'
+          ? '#9ca3af'
+          : '#c9d1d9';
       }
 
       ctx.fillText(ch, cursorX, textY);
@@ -928,7 +841,7 @@ export class CanvasRenderer {
       ctx.font = '800 10px "JetBrains Mono", monospace';
       ctx.fillStyle = '#f59e0b';
       ctx.textAlign = 'center';
-      ctx.fillText(`★ +${e.goldValue}g`, box.x + box.w / 2, box.y - 8);
+      ctx.fillText('★ BONUS 2.5×', box.x + box.w / 2, box.y - 8);
     } else if (e.kind === 'bomber') {
       ctx.font = '800 9px "JetBrains Mono", monospace';
       ctx.fillStyle = '#fb923c';
@@ -959,16 +872,20 @@ export class CanvasRenderer {
       ctx.fillStyle = '#f59e0b';
       ctx.textAlign = 'center';
       ctx.fillText('SHIELD', box.x + box.w / 2, box.y - 8);
-    } else if (e.isShielded) {
-      ctx.font = '800 10px "JetBrains Mono", monospace';
-      ctx.fillStyle = '#f59e0b';
+    } else if (e.kind === 'boss') {
+      ctx.font = '800 9px "JetBrains Mono", monospace';
+      ctx.fillStyle = e.isShielded ? '#f59e0b' : '#fb7185';
       ctx.textAlign = 'center';
-      ctx.fillText('ARMORED', box.x + box.w / 2, box.y - 8);
+      ctx.fillText(
+        e.isShielded ? `${e.bossName} · SHIELDED` : e.bossName ?? 'BOSS',
+        box.x + box.w / 2,
+        box.y - 8
+      );
     } else if (e.kind === 'decoy') {
       ctx.font = '700 9px "JetBrains Mono", monospace';
       ctx.fillStyle = '#8b949e';
       ctx.textAlign = 'center';
-      ctx.fillText('DECOY?', box.x + box.w / 2, box.y - 7);
+      ctx.fillText('MIRAGE?', box.x + box.w / 2, box.y - 7);
     }
 
     ctx.restore();
@@ -1022,13 +939,20 @@ export class CanvasRenderer {
       ctx.globalAlpha = alpha;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = `800 ${f.big ? 20 : 14}px "JetBrains Mono", monospace`;
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = 'rgba(13, 17, 23, 0.92)';
+      ctx.lineWidth = 4;
+
+      ctx.font = `800 ${f.big ? 19 : 13}px "JetBrains Mono", monospace`;
+      ctx.strokeText(f.text, f.x, f.y);
       ctx.fillStyle = f.color;
       ctx.fillText(f.text, f.x, f.y);
+
       if (f.sub) {
         ctx.font = '700 10px "JetBrains Mono", monospace';
+        ctx.strokeText(f.sub, f.x, f.y + (f.big ? 15 : 13));
         ctx.fillStyle = '#e6edf3';
-        ctx.fillText(f.sub, f.x, f.y + (f.big ? 16 : 13));
+        ctx.fillText(f.sub, f.x, f.y + (f.big ? 15 : 13));
       }
       ctx.restore();
     }

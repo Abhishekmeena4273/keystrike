@@ -8,15 +8,77 @@ function typeWord(engine: GameEngine, word: string): void {
   }
 }
 
-describe('GameEngine wave & boss simulations', () => {
-  it('clears wave 1, enters between_wave with draft + shop, and advances to wave 2', () => {
-    const engine = new GameEngine(undefined, { seed: 'WAVE-LOOP' });
-    engine.startNewRun('WAVE-LOOP');
-    expect(engine.wave).toBe(1);
+describe('GameEngine endless loop & bug-fix regressions', () => {
+  it('releases focus when two-stage Juggernaut armor cracks so other enemies can be typed', () => {
+    const engine = new GameEngine(undefined, { seed: 'JUGG-FOCUS' });
+    engine.startNewRun('JUGG-FOCUS');
+    engine.enemies = [
+      {
+        id: 1,
+        kind: 'juggernaut',
+        word: 'armor',
+        typedIndex: 0,
+        angle: 0,
+        distance: 0.65,
+        speed: 0.02,
+        maxHp: 1,
+        hp: 1,
+        basePoints: 95,
+        stunTimer: 0,
+        flashTimer: 0,
+        hadTypo: false,
+        armorLayers: 1,
+        spawnTime: 0,
+        hitShake: 0,
+      },
+      {
+        id: 2,
+        kind: 'grunt',
+        word: 'cat',
+        typedIndex: 0,
+        angle: Math.PI,
+        distance: 0.55,
+        speed: 0.03,
+        maxHp: 1,
+        hp: 1,
+        basePoints: 20,
+        stunTimer: 0,
+        flashTimer: 0,
+        hadTypo: false,
+        spawnTime: 0,
+        hitShake: 0,
+      },
+    ];
 
-    let safety = 0;
-    while (engine.phase === 'playing' && safety < 200) {
-      safety++;
+    let armorPopEmitted = false;
+    engine.bus.on('score:pop', (p) => {
+      if (p.text === 'ARMOR CRACK!') {
+        armorPopEmitted = true;
+        expect(p.enemyId).toBe(1);
+      }
+    });
+
+    typeWord(engine, 'armor');
+    expect(armorPopEmitted).toBe(true);
+    expect(engine.enemies[0].armorLayers).toBe(0);
+    // CRITICAL BUG FIX: lockedEnemyId must be released after stage 1 cracks!
+    expect(engine.lockedEnemyId).toBeNull();
+
+    // Typing another enemy immediately must NOT count as a typo
+    const typosBefore = engine.stats.typos;
+    typeWord(engine, 'cat');
+    expect(engine.stats.typos).toBe(typosBefore);
+    expect(engine.enemies.some((e) => e.id === 2)).toBe(false);
+  });
+
+  it('levels up continuously without pausing or entering wave shops', () => {
+    const engine = new GameEngine(undefined, { seed: 'ENDLESS-LV' });
+    engine.startNewRun('ENDLESS-LV');
+    expect(engine.level).toBe(1);
+
+    let guard = 0;
+    while (engine.level < 2 && guard < 200) {
+      guard++;
       if (engine.enemies.length === 0) {
         engine.step(0.05);
         continue;
@@ -25,35 +87,19 @@ describe('GameEngine wave & boss simulations', () => {
       typeWord(engine, target.word.slice(target.typedIndex));
     }
 
-    expect(engine.phase).toBe('between_wave');
-    expect(engine.betweenWave).not.toBeNull();
-    expect(engine.betweenWave!.draftCards.length).toBe(3);
-
-    // Pick first perk and start wave 2
-    handleKeyInput(engine, { key: '1' });
-    expect(engine.betweenWave!.draftPicked).toBe(true);
-    handleKeyInput(engine, { key: 'Enter' });
-
     expect(engine.phase).toBe('playing');
-    expect(engine.wave).toBe(2);
-    expect(engine.enemies.length).toBeGreaterThanOrEqual(2);
+    expect(engine.level).toBeGreaterThanOrEqual(2);
   });
 
-  it('triggers core damage, invulnerability, and scar tissue stacking properly', () => {
+  it('triggers core damage & invulnerability properly on enemy impact', () => {
     const engine = new GameEngine(undefined, { seed: 'CORE-HIT' });
     engine.startNewRun('CORE-HIT');
-    engine.perks['scar_tissue'] = 1;
     const hpBefore = engine.coreHp;
 
-    // Move first enemy into the core
-    const e1 = engine.enemies[0];
-    e1.distance = 0.05;
+    engine.enemies[0].distance = 0.05;
     engine.step(0.02);
-
     expect(engine.coreHp).toBe(hpBefore - 1);
-    expect(engine.scarTissueStacks).toBe(1);
 
-    // Immediate second hit should be absorbed by coreInvulnTimer
     if (engine.enemies.length > 0) {
       engine.enemies[0].distance = 0.05;
       engine.step(0.02);
@@ -80,7 +126,6 @@ describe('GameEngine wave & boss simulations', () => {
         maxHp: 1,
         hp: 1,
         basePoints: 20,
-        goldValue: 5,
         stunTimer: 0,
         flashTimer: 0,
         hadTypo: false,
@@ -90,55 +135,38 @@ describe('GameEngine wave & boss simulations', () => {
     ];
     handleKeyInput(engine, { key: 'i' });
     handleKeyInput(engine, { key: 's' });
-    // Lowercase 'n' must trigger typo when strictCase is true
     handleKeyInput(engine, { key: 'n' });
     expect(engine.stats.typos).toBe(1);
-    // Correct uppercase 'N' advances cleanly
     handleKeyInput(engine, { key: 'N' });
     expect(engine.enemies[0].typedIndex).toBe(3);
   });
 
-  it('absorbs first typo per wave with Safety Latch perk', () => {
-    const engine = new GameEngine(undefined, { seed: 'LATCH-TEST' });
-    engine.startNewRun('LATCH-TEST');
-    engine.perks['safety_latch'] = 1;
-    engine.safetyLatchReady = true;
-    engine.streakMult = 3.0;
+  it('damages core when spamming unmatched wrong keys instead of pinning enemies outside core', () => {
+    const engine = new GameEngine(undefined, { seed: 'TYPO-SPAM-DEATH' });
+    engine.startNewRun('TYPO-SPAM-DEATH');
+    engine.enemies = [
+      {
+        id: 1,
+        kind: 'grunt',
+        word: 'alpha',
+        typedIndex: 0,
+        angle: 0,
+        distance: 0.14,
+        speed: 0.03,
+        maxHp: 1,
+        hp: 1,
+        basePoints: 20,
+        stunTimer: 0,
+        flashTimer: 0,
+        hadTypo: false,
+        spawnTime: 0,
+        hitShake: 0,
+      },
+    ];
 
-    const target = engine.enemies[0];
-    handleKeyInput(engine, { key: target.word[0] });
-    const wrong = target.word[1] === 'z' ? 'q' : 'z';
-    handleKeyInput(engine, { key: wrong });
-
-    expect(engine.safetyLatchReady).toBe(false);
-    expect(engine.streakMult).toBeGreaterThanOrEqual(3.0);
-  });
-
-  it('reaches deterministic shop offers for identical seeds', () => {
-    const a = new GameEngine(undefined, { seed: 'DET-SHOP' });
-    const b = new GameEngine(undefined, { seed: 'DET-SHOP' });
-    a.startNewRun('DET-SHOP');
-    b.startNewRun('DET-SHOP');
-    a.coreHp = 2;
-    b.coreHp = 2;
-
-    const finishWave = (eng: GameEngine) => {
-      let guard = 0;
-      while (eng.phase === 'playing' && guard < 200) {
-        guard++;
-        if (eng.enemies.length === 0) {
-          eng.step(0.05);
-          continue;
-        }
-        const t = eng.getLockedEnemy() ?? eng.enemies[0];
-        typeWord(eng, t.word.slice(t.typedIndex));
-      }
-    };
-    finishWave(a);
-    finishWave(b);
-
-    expect(a.betweenWave!.shopOffers.map((o) => o.id)).toEqual(
-      b.betweenWave!.shopOffers.map((o) => o.id)
-    );
+    const hpBefore = engine.coreHp;
+    handleKeyInput(engine, { key: 'z' });
+    expect(engine.stats.typos).toBe(1);
+    expect(engine.coreHp).toBe(hpBefore - 1);
   });
 });

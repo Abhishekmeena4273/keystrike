@@ -47,9 +47,9 @@ const BIOMES: readonly SectorBiome[] = [
   },
 ];
 
-export function getSectorBiome(sector: number): SectorBiome {
-  if (sector <= 1) return BIOMES[0];
-  if (sector === 2) return BIOMES[1];
-  if (sector === 3) return BIOMES[2];
+export function getBiomeForLevel(level: number): SectorBiome {
+  if (level <= 3) return BIOMES[0];
+  if (level <= 6) return BIOMES[1];
+  if (level <= 9) return BIOMES[2];
   return BIOMES[3];
 }

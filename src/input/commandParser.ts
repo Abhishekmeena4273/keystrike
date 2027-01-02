@@ -29,9 +29,7 @@ export function getCommandMatches(
   return out;
 }
 
-export function isCommandReady(state: ActiveCommandState, def?: CommandDef): boolean {
-  const d = def ?? COMMAND_MAP[state.id];
-  if (d.perWaveLimit !== undefined && state.usesLeftThisWave <= 0) return false;
+export function isCommandReady(state: ActiveCommandState, _def?: CommandDef): boolean {
   return state.cooldownLeft <= 0.001;
 }
 

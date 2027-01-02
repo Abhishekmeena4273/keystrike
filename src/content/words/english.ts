@@ -299,4 +299,34 @@ export const ENGLISH_TIER_4: readonly string[] = [
   'zeitgeist', 'zero-gravity',
 ];
 
-export const ENGLISH_TIERS = [ENGLISH_TIER_1, ENGLISH_TIER_2, ENGLISH_TIER_3, ENGLISH_TIER_4] as const;
+export const ENGLISH_TIER_5: readonly string[] = [
+  'accomplishment', 'acknowledgement', 'administration', 'breakthrough', 'characteristic',
+  'characterization', 'classification', 'collaboration', 'communication', 'comprehension',
+  'configuration', 'congratulations', 'consciousness', 'constellation', 'contamination',
+  'contradiction', 'correspondence', 'cryptography', 'determination', 'differentiation',
+  'discrimination', 'electromagnetic', 'encyclopedia', 'entertainment', 'establishment',
+  'extraordinary', 'fragmentation', 'functionality', 'generalization', 'hallucination',
+  'identification', 'implementation', 'improvisation', 'incompatibility', 'infrastructure',
+  'instrumentation', 'interconnected', 'interpretation', 'investigation', 'jurisdiction',
+  'justification', 'knowledgeable', 'magnification', 'manifestation', 'measurement',
+  'microprocessor', 'misunderstanding', 'multiplication', 'nanotechnology', 'neutralization',
+  'normalization', 'optimistically', 'orchestration', 'overwhelmingly', 'parameterization',
+  'personalization', 'philosophical', 'photographic', 'precipitation', 'predetermined',
+  'probability', 'procrastination', 'qualification', 'questionnaire', 'recommendation',
+  'reconstruction', 'refrigerator', 'rehabilitation', 'representative', 'responsibility',
+  'revolutionary', 'semiconductor', 'simplification', 'simultaneous', 'specialization',
+  'standardization', 'superstition', 'synchronization', 'telecommunications', 'thermodynamics',
+  'transformation', 'transportation', 'troubleshooting', 'unbelievable', 'unconventional',
+  'underestimate', 'understanding', 'unpredictable', 'visualization', 'vulnerability',
+  'break the limit', 'keep your rhythm', 'speed meets precision', 'type without panic',
+  'eyes on the target', 'steady hands win', 'zero wasted motion', 'push past the peak',
+  'focus under pressure', 'clean streak rising', 'never drop your pace', 'control the tempo',
+];
+
+export const ENGLISH_TIERS = [
+  ENGLISH_TIER_1,
+  ENGLISH_TIER_2,
+  ENGLISH_TIER_3,
+  ENGLISH_TIER_4,
+  ENGLISH_TIER_5,
+] as const;

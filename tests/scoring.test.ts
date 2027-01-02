@@ -1,80 +1,62 @@
 import { describe, it, expect } from 'vitest';
-import {
-  calculateKillScore,
-  getTypoMultFactor,
-  countVowels,
-  hasRareLetter,
-} from '../src/systems/scoring';
+import { calculateKillScore } from '../src/systems/scoring';
 import type { Enemy } from '../src/core/types';
 
-function makeEnemy(overrides: Partial<Enemy> = {}): Enemy {
+function makeEnemy(partial: Partial<Enemy>): Enemy {
   return {
     id: 1,
     kind: 'grunt',
-    word: 'quartz',
-    typedIndex: 6,
+    word: 'strike',
+    typedIndex: 0,
     angle: 0,
     distance: 0.5,
-    speed: 0.05,
+    speed: 0.04,
     maxHp: 1,
     hp: 1,
     basePoints: 20,
-    goldValue: 5,
     stunTimer: 0,
     flashTimer: 0,
     hadTypo: false,
     spawnTime: 0,
     hitShake: 0,
-    ...overrides,
+    ...partial,
   };
 }
 
-describe('Balatro-style scoring pipeline', () => {
-  it('computes base + flat chips * streak * xMult * wordTypeBonus accurately', () => {
-    const enemy = makeEnemy({ word: 'apple', basePoints: 20, hadTypo: false });
-    const res = calculateKillScore(enemy, {
-      perks: { heavy_keys: 2, perfectionist: 1 },
-      gold: 0,
+describe('calculateKillScore (pure typing-speed pipeline)', () => {
+  it('rewards clean words, streak multiplier, and level progression', () => {
+    const e = makeEnemy({ word: 'hello', hadTypo: false });
+    const l1 = calculateKillScore(e, {
       streakMult: 2.0,
-      coreHp: 3,
-      scarTissueStacks: 0,
+      level: 1,
       overdriveTimer: 0,
+      overdriveLevel: 0,
       iceTimer: 0,
       iceLevel: 0,
-      overdriveLevel: 0,
-      commands: [],
-      doubleKill: false,
     });
-    // base = 20 + 5*15 = 95, flatChips = 40 -> 135 * 2.0 * 1.5 (perf) * 1.5 (clean) = 607.5 -> 608
-    expect(res.basePoints).toBe(95);
-    expect(res.flatChips).toBe(40);
-    expect(res.total).toBe(608);
-  });
-
-  it('stacks rare letter bounty & gold bonus on risk words', () => {
-    const enemy = makeEnemy({ kind: 'risk', word: 'quartz', goldValue: 28 });
-    expect(hasRareLetter(enemy.word)).toBe(true);
-    expect(countVowels(enemy.word)).toBe(2);
-    const res = calculateKillScore(enemy, {
-      perks: { rare_letter_bounty: 1, bounty_magnet: 1, glass_keyboard: 1 },
-      gold: 0,
-      streakMult: 1.0,
-      coreHp: 3,
-      scarTissueStacks: 0,
+    const l6 = calculateKillScore(e, {
+      streakMult: 2.0,
+      level: 6,
       overdriveTimer: 0,
+      overdriveLevel: 0,
       iceTimer: 0,
       iceLevel: 0,
-      overdriveLevel: 0,
-      commands: [],
-      doubleKill: false,
     });
-    // base = 20 + 90 = 110; xMult = 2.0 * 1.8 = 3.6; risk wordType = 2.5 -> 110 * 3.6 * 2.5 = 990
-    expect(res.total).toBe(990);
-    expect(res.goldEarned).toBe(28 + 10 + 12);
+    expect(l1.wordTypeBonus).toBe(1.5);
+    expect(l6.total).toBeGreaterThan(l1.total);
   });
 
-  it('softens typo mult cut with Second Wind perk', () => {
-    expect(getTypoMultFactor({})).toBe(0.5);
-    expect(getTypoMultFactor({ second_wind: 1 })).toBe(0.7);
+  it('applies /over and /ice Lv2+ command multipliers', () => {
+    const e = makeEnemy({ kind: 'risk', word: 'quartz' });
+    const res = calculateKillScore(e, {
+      streakMult: 3.0,
+      level: 2,
+      overdriveTimer: 5,
+      overdriveLevel: 3,
+      iceTimer: 3,
+      iceLevel: 2,
+    });
+    expect(res.wordTypeBonus).toBe(2.5);
+    expect(res.commandMult).toBeCloseTo(2.5 * 1.3, 2);
   });
 });

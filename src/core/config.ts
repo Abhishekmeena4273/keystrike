@@ -1,21 +1,17 @@
 export const CONFIG = {
   // Core integrity
   startingCoreHp: 3,
-  maxCoreHpCap: 6,
+  maxCoreHpCap: 5,
 
   // Scoring & Hardcore Typo Risk
   basePointsPerChar: 15,
   streakMultPerChar: 0.05,
   baseMaxStreakMult: 5.0,
   typoMultFactor: 0.5,
-  secondWindTypoFactor: 0.7,
-  typoSurgeDistance: 0.055,
-  glassKeyboardSurgeBonus: 1.4,
+  typoSurgeDistance: 0.05,
   cleanWordBonus: 1.5,
   riskWordBonus: 2.5,
-  doubleKillWindowSec: 1.6,
-  doubleKillGold: 50,
-  doubleKillMult: 1.5,
+  levelScoreStep: 0.08,
 
   // Enemy geometry & speeds (normalized radial distance 1.0 -> 0.0)
   spawnDistance: 0.96,
@@ -25,22 +21,20 @@ export const CONFIG = {
   baseBruteSpeed: 0.029,
   baseRiskSpeed: 0.036,
   baseDecoySpeed: 0.046,
-  baseBossSpeed: 0.011,
-  bossHoldDistance: 0.52,
+  baseBossSpeed: 0.017,
+  bossCoreReboundDistance: 0.66,
 
-  // Wave progression
-  wavesPerSector: 5,
-  normalVictorySector: 3,
+  // Endless progression & spawning
   maxActiveEnemiesBase: 5,
-  maxActiveEnemiesCap: 10,
+  maxActiveEnemiesCap: 12,
+  bossNoSpawnSec: 60,
+  bossMaxSimultaneousCap: 4,
+  maxEquippedCommands: 4,
 
-  // Economy & shop
-  startingGold: 20,
-  baseRerollCost: 15,
-  rerollCostStep: 10,
-  repairCost: 45,
-  waveClearGoldBase: 18,
-  waveClearGoldPerWave: 4,
+  // Skill Tree XP progression
+  starterSkillPoints: 2,
+  rankXpBase: 150,
+  rankXpStep: 90,
 
   // Adaptive WPM scaling (Epistory-style)
   wpmWindowSec: 20,
@@ -50,10 +44,10 @@ export const CONFIG = {
 
   // Feel & timing
   restartArmTimeoutSec: 2.2,
-  hitstopKillSec: 0.02,
-  hitstopBigKillSec: 0.045,
+  hitstopKillSec: 0.018,
+  hitstopBigKillSec: 0.042,
   wpmSampleIntervalSec: 5,
-  coreInvulnAfterHitSec: 0.45,
+  coreInvulnAfterHitSec: 0.5,
 } as const;
 
 export const RARE_LETTERS = new Set(['q', 'x', 'z', 'j', 'k']);

@@ -1,17 +1,27 @@
 import './style.css';
 import { GameEngine } from './core/engine';
 import { TypedEventBus } from './core/events';
+import type { CommandId } from './core/types';
 import { handleKeyInput } from './input/keyHandler';
 import { SynthAudio } from './audio/synthAudio';
 import { CanvasRenderer } from './render/canvasRenderer';
-import { loadPersistence, getPersonalBest, getWeakKeys, recordRun, savePersistence } from './storage/persistence';
+import {
+  getEquippedLoadout,
+  getPersonalBest,
+  getWeakKeys,
+  loadPersistence,
+  recordRun,
+  savePersistence,
+  toggleEquipCommand,
+  unlockCommandNode,
+  upgradeCommandNode,
+} from './storage/persistence';
 import { renderTitleOverlay } from './ui/titleOverlay';
 import { renderHudOverlay } from './ui/hudOverlay';
-import { renderShopOverlay } from './ui/shopOverlay';
 import { renderSummaryOverlay } from './ui/summaryOverlay';
-import { renderBuildInspector } from './ui/buildInspectorOverlay';
 import { renderCareerOverlay } from './ui/careerOverlay';
 import { renderSettingsOverlay } from './ui/settingsOverlay';
+import { renderSkillTreeOverlay, stopSkillPreview } from './ui/skillTreeOverlay';
 import { applyTheme } from './render/themes';
 import type { SwitchProfileId } from './audio/switchProfiles';
 import { ACHIEVEMENTS, ACHIEVEMENT_MAP } from './content/achievements';
@@ -19,7 +29,6 @@ import { ACHIEVEMENTS, ACHIEVEMENT_MAP } from './content/achievements';
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 const titleLayer = document.getElementById('title-layer')!;
 const hudLayer = document.getElementById('hud-layer')!;
-const shopLayer = document.getElementById('shop-layer')!;
 const summaryLayer = document.getElementById('summary-layer')!;
 const modalLayer = document.getElementById('modal-layer')!;
 const toastLayer = document.getElementById('toast-layer')!;
@@ -44,17 +53,14 @@ const engine = new GameEngine(
     adaptiveEnabled: persistence.settings.adaptiveEnabled,
     soundPreset: persistence.settings.soundPreset,
     strictCase: persistence.settings.strictCase,
-    coreId: persistence.settings.coreId,
-    ascensionLevel: persistence.settings.ascensionLevel,
   },
   {
+    getLoadout: () => getEquippedLoadout(persistence),
     onSettingsChanged: (s) => {
       persistence.settings.wordPack = s.wordPack;
       persistence.settings.adaptiveEnabled = s.adaptiveEnabled;
       persistence.settings.soundPreset = s.soundPreset;
       persistence.settings.strictCase = s.strictCase;
-      persistence.settings.coreId = s.coreId;
-      persistence.settings.ascensionLevel = s.ascensionLevel;
       audio.setPreset(s.soundPreset);
       savePersistence(persistence);
     },
@@ -76,9 +82,10 @@ engine.setCustomWords(persistence.customWords);
 
 let uiDirty = true;
 let hudTickAccum = 0;
-let buildInspectorOpen = false;
 let careerOpen = false;
 let settingsOpen = false;
+let skillTreeOpen = false;
+let selectedSkillId: CommandId = 'pulse';
 let lastFormula: string | null = null;
 let lastFormulaTimer = 0;
 
@@ -86,19 +93,14 @@ bus.on('ui:dirty', () => {
   uiDirty = true;
 });
 
-bus.on('enemy:kill', ({ enemy, breakdown, doubleKill }) => {
-  if (enemy.kind === 'risk' || enemy.kind === 'boss' || enemy.kind === 'brute' || doubleKill) {
-    const xProd = breakdown.perkXMults.reduce((a, m) => a * m.value, 1);
-    lastFormula = `LAST KO: (${breakdown.basePoints}${breakdown.flatChips > 0 ? `+${breakdown.flatChips}` : ''}) × ${breakdown.streakMult.toFixed(2)}${
-      xProd > 1 ? ` × ${xProd.toFixed(2)}` : ''
-    }${breakdown.wordTypeBonus > 1 ? ` × ${breakdown.wordTypeBonus.toFixed(1)}` : ''} = +${breakdown.total.toLocaleString()}`;
+bus.on('enemy:kill', ({ enemy, breakdown }) => {
+  if (enemy.kind === 'risk' || enemy.kind === 'boss' || enemy.kind === 'brute') {
+    lastFormula = `LAST KO: ${breakdown.basePoints} × ${breakdown.streakMult.toFixed(2)}${
+      breakdown.commandMult > 1 ? ` × ${breakdown.commandMult.toFixed(2)}` : ''
+    }${breakdown.levelMult > 1 ? ` × ${breakdown.levelMult.toFixed(2)}` : ''}${
+      breakdown.wordTypeBonus > 1 ? ` × ${breakdown.wordTypeBonus.toFixed(1)}` : ''
+    } = +${breakdown.total.toLocaleString()}`;
     lastFormulaTimer = 2.6;
-  }
-});
-
-bus.on('phase:change', ({ to }) => {
-  if (to === 'playing' || to === 'title' || to === 'summary') {
-    buildInspectorOpen = false;
   }
 });
 
@@ -114,6 +116,23 @@ bus.on('toast', ({ text, color }) => {
 window.addEventListener('keydown', (e) => {
   audio.unlock();
   const k = e.key.toLowerCase();
+
+  if (skillTreeOpen) {
+    if (k === 't' || e.key === 'Escape') {
+      e.preventDefault();
+      skillTreeOpen = false;
+      stopSkillPreview();
+      uiDirty = true;
+    }
+    return;
+  }
+  if ((engine.phase === 'title' || engine.phase === 'summary') && k === 't') {
+    e.preventDefault();
+    skillTreeOpen = true;
+    uiDirty = true;
+    return;
+  }
+
   if (careerOpen) {
     if ((e.target as HTMLElement | null)?.tagName === 'TEXTAREA') {
       if (e.key === 'Escape') {
@@ -135,6 +154,7 @@ window.addEventListener('keydown', (e) => {
     uiDirty = true;
     return;
   }
+
   if (settingsOpen) {
     if (k === 'o' || e.key === 'Escape') {
       e.preventDefault();
@@ -149,20 +169,7 @@ window.addEventListener('keydown', (e) => {
     uiDirty = true;
     return;
   }
-  if (buildInspectorOpen) {
-    if (k === 'b' || k === 'i' || e.key === 'Escape') {
-      e.preventDefault();
-      buildInspectorOpen = false;
-      uiDirty = true;
-    }
-    return;
-  }
-  if ((engine.phase === 'paused' || engine.phase === 'between_wave') && (k === 'b' || k === 'i')) {
-    e.preventDefault();
-    buildInspectorOpen = true;
-    uiDirty = true;
-    return;
-  }
+
   handleKeyInput(engine, e);
 });
 
@@ -176,16 +183,19 @@ function syncOverlays(): void {
 
   titleLayer.classList.toggle('hidden', phase !== 'title');
   hudLayer.classList.toggle('hidden', phase !== 'playing' && phase !== 'paused');
-  shopLayer.classList.toggle('hidden', phase !== 'between_wave');
   summaryLayer.classList.toggle('hidden', phase !== 'summary');
   modalLayer.classList.toggle(
     'hidden',
-    !settingsOpen && !careerOpen && !buildInspectorOpen && phase !== 'paused' && phase !== 'sector_victory'
+    !skillTreeOpen && !settingsOpen && !careerOpen && phase !== 'paused'
   );
 
   if (phase === 'title') {
     const pb = getPersonalBest(persistence, snap.settings);
     renderTitleOverlay(titleLayer, snap, pb, engine, {
+      onOpenSkillTree: () => {
+        skillTreeOpen = true;
+        uiDirty = true;
+      },
       onOpenCareer: () => {
         careerOpen = true;
         uiDirty = true;
@@ -196,6 +206,9 @@ function syncOverlays(): void {
       },
       achievementCount: persistence.unlockedAchievements.length,
       achievementTotal: ACHIEVEMENTS.length,
+      skillPoints: persistence.skillPoints,
+      totalXp: persistence.xp,
+      equippedCommands: persistence.equippedCommands,
     });
   } else if (phase === 'playing' || phase === 'paused') {
     const pb = getPersonalBest(persistence, snap.settings);
@@ -204,16 +217,51 @@ function syncOverlays(): void {
       lastFormula: lastFormulaTimer > 0 ? lastFormula : null,
       showFormulaStrip: true,
     });
-  } else if (phase === 'between_wave') {
-    renderShopOverlay(shopLayer, snap, engine, () => {
-      buildInspectorOpen = true;
+  } else if (phase === 'summary') {
+    renderSummaryOverlay(summaryLayer, snap, engine, () => {
+      skillTreeOpen = true;
       uiDirty = true;
     });
-  } else if (phase === 'summary') {
-    renderSummaryOverlay(summaryLayer, snap, engine);
   }
 
-  if (settingsOpen) {
+  if (!skillTreeOpen) {
+    stopSkillPreview();
+  }
+
+  if (skillTreeOpen) {
+    renderSkillTreeOverlay(
+      modalLayer,
+      persistence,
+      selectedSkillId,
+      (id) => {
+        selectedSkillId = id;
+        uiDirty = true;
+      },
+      {
+        onClose: () => {
+          skillTreeOpen = false;
+          uiDirty = true;
+        },
+        onUnlock: (id) => {
+          if (unlockCommandNode(persistence, id)) {
+            bus.emit('toast', { text: `UNLOCKED /${id.toUpperCase()}!`, color: '#3fb950' });
+            uiDirty = true;
+          }
+        },
+        onUpgrade: (id) => {
+          if (upgradeCommandNode(persistence, id)) {
+            bus.emit('toast', { text: `UPGRADED /${id.toUpperCase()}!`, color: '#f59e0b' });
+            uiDirty = true;
+          }
+        },
+        onToggleEquip: (id) => {
+          if (toggleEquipCommand(persistence, id)) {
+            uiDirty = true;
+          }
+        },
+      }
+    );
+  } else if (settingsOpen) {
     renderSettingsOverlay(modalLayer, persistence, {
       onClose: () => {
         settingsOpen = false;
@@ -286,11 +334,6 @@ function syncOverlays(): void {
         uiDirty = true;
       },
     });
-  } else if (buildInspectorOpen) {
-    renderBuildInspector(modalLayer, snap, () => {
-      buildInspectorOpen = false;
-      uiDirty = true;
-    });
   } else if (phase === 'paused') {
     modalLayer.innerHTML = `
       <div class="modal-backdrop">
@@ -299,20 +342,15 @@ function syncOverlays(): void {
           <p>Press <kbd>Esc</kbd> or <kbd>Enter</kbd> to resume.</p>
           <div class="modal-btn-grid">
             <button class="action-btn primary" data-action="resume">[ENTER] RESUME</button>
-            <button class="action-btn" data-action="inspect">[B] BUILD</button>
             <button class="action-btn" data-action="settings">[O] SETTINGS</button>
             <button class="action-btn" data-action="sound">[S] SOUND</button>
             <button class="action-btn gold" data-action="restart">[TAB+ENTER] RESTART</button>
-            <button class="action-btn" data-action="title">[Q] TITLE</button>
+            <button class="action-btn" data-action="title" style="grid-column: span 2">[Q] TITLE</button>
           </div>
         </div>
       </div>
     `;
     modalLayer.querySelector('[data-action="resume"]')?.addEventListener('click', () => engine.togglePause());
-    modalLayer.querySelector('[data-action="inspect"]')?.addEventListener('click', () => {
-      buildInspectorOpen = true;
-      uiDirty = true;
-    });
     modalLayer.querySelector('[data-action="settings"]')?.addEventListener('click', () => {
       settingsOpen = true;
       uiDirty = true;
@@ -320,21 +358,6 @@ function syncOverlays(): void {
     modalLayer.querySelector('[data-action="sound"]')?.addEventListener('click', () => engine.cycleSoundPreset());
     modalLayer.querySelector('[data-action="restart"]')?.addEventListener('click', () => engine.restartRun());
     modalLayer.querySelector('[data-action="title"]')?.addEventListener('click', () => engine.returnToTitle());
-  } else if (phase === 'sector_victory') {
-    modalLayer.innerHTML = `
-      <div class="modal-backdrop">
-        <div class="modal-box">
-          <h2 style="color:#3fb950">SECTOR 3 CLEARED!</h2>
-          <p>You crushed THE DEADLINE with <strong>${snap.score.toLocaleString()}</strong> points and <strong>${snap.netWpm} WPM</strong>.<br/>Push into <strong>Endless Mode</strong> with your broken build, or bank your stats now!</p>
-          <div style="display:flex;gap:10px;justify-content:center;margin-top:6px">
-            <button class="action-btn" data-action="finish">[S] FINISH RUN</button>
-            <button class="action-btn primary" data-action="endless">[ENTER] ENDLESS</button>
-          </div>
-        </div>
-      </div>
-    `;
-    modalLayer.querySelector('[data-action="finish"]')?.addEventListener('click', () => engine.finishRunToSummary(true));
-    modalLayer.querySelector('[data-action="endless"]')?.addEventListener('click', () => engine.continueEndless());
   }
 }
 
@@ -351,7 +374,12 @@ function frame(now: number): void {
   }
 
   const snap = engine.getSnapshot();
-  audio.tickMusic(dt, snap.phase === 'playing', snap.streakMult, snap.enemies.some((e) => e.kind === 'boss'));
+  audio.tickMusic(
+    dt,
+    snap.phase === 'playing',
+    snap.streakMult,
+    snap.enemies.some((e) => e.kind === 'boss')
+  );
   renderer.render(snap);
 
   hudTickAccum += dt;

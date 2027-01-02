@@ -28,7 +28,7 @@ export class DifficultyTracker {
   private computeWindowWpm(nowSec: number): number {
     if (this.keyTimestamps.length < 2) return this.smoothedWpm;
     const span = Math.max(2.5, Math.min(CONFIG.wpmWindowSec, nowSec - this.keyTimestamps[0]));
-    const wpm = (this.keyTimestamps.length / 5) / (span / 60);
+    const wpm = this.keyTimestamps.length / 5 / (span / 60);
     return Math.max(CONFIG.minAdaptiveWpm, Math.min(CONFIG.maxAdaptiveWpm, wpm));
   }
 
@@ -38,26 +38,26 @@ export class DifficultyTracker {
   }
 
   /**
-   * Maps rolling WPM (or fixed curve when adaptive=false) to a smooth pace multiplier.
-   * Keeps 40 WPM players exhilarated and 120 WPM players challenged.
+   * Maps endless level (and optional rolling WPM) to a smooth pace multiplier.
    */
-  getPaceFactor(nowSec: number, adaptiveEnabled: boolean, waveIndex: number): number {
-    const waveScale = 1 + (waveIndex - 1) * 0.085;
+  getPaceFactor(nowSec: number, adaptiveEnabled: boolean, level: number): number {
+    const levelScale = 1 + (level - 1) * 0.085;
     if (!adaptiveEnabled) {
-      return waveScale;
+      return levelScale;
     }
     const wpm = this.getRollingWpm(nowSec);
-    // Normalize 30..130 WPM -> 0.68..1.62
-    const wpmFactor = 0.68 + ((Math.min(130, Math.max(30, wpm)) - 30) / 100) * 0.94;
-    return waveScale * wpmFactor;
+    const wpmFactor = 0.72 + ((Math.min(130, Math.max(30, wpm)) - 30) / 100) * 0.88;
+    return levelScale * wpmFactor;
   }
 
-  /** Choose ideal word length tier (0..3) based on wave & adaptive WPM. */
-  getTargetTier(nowSec: number, adaptiveEnabled: boolean, sector: number, waveInSector: number): number {
-    const base = Math.min(3, Math.floor((sector - 1) * 0.8 + (waveInSector - 1) * 0.35));
+  /**
+   * Progressive word tier (0..4) escalating smoothly as level increases.
+   */
+  getTargetTier(nowSec: number, adaptiveEnabled: boolean, level: number): number {
+    const base = Math.min(4, Math.floor((level - 1) / 2.2));
     if (!adaptiveEnabled) return base;
     const wpm = this.getRollingWpm(nowSec);
-    const wpmShift = wpm >= 100 ? 1 : wpm < 45 ? -1 : 0;
-    return Math.max(0, Math.min(3, base + wpmShift));
+    const wpmShift = wpm >= 105 ? 1 : wpm < 42 ? -1 : 0;
+    return Math.max(0, Math.min(4, base + wpmShift));
   }
 }

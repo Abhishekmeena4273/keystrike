@@ -53,9 +53,9 @@ export function renderCareerOverlay(
         .slice(0, 8)
         .map(
           (r) => `<tr>
-          <td>${r.victory ? '★' : '·'} ${r.score.toLocaleString()}</td>
+          <td>${r.score.toLocaleString()}</td>
           <td>${WORD_PACKS[r.wordPack]?.label.split(' ')[0] ?? r.wordPack}</td>
-          <td>S${r.sector} W${r.wave}</td>
+          <td>LV.${r.levelReached ?? 1}</td>
           <td>${r.kills} KO</td>
           <td><button class="seed-btn" data-seed="${r.seed}">${r.seed}</button></td>
         </tr>`

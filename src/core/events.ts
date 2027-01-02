@@ -1,4 +1,4 @@
-import type { CommandId, Enemy, GamePhase, ScoreBreakdown, WeaponId } from './types';
+import type { CommandId, Enemy, GamePhase, ScoreBreakdown } from './types';
 
 export interface GameEvents {
   'key:hit': {
@@ -15,24 +15,31 @@ export interface GameEvents {
     oldMult: number;
     newMult: number;
     surged: boolean;
-    absorbedByLatch: boolean;
   };
   'enemy:spawn': { enemy: Enemy };
-  'enemy:kill': { enemy: Enemy; breakdown: ScoreBreakdown; doubleKill: boolean };
+  'enemy:kill': { enemy: Enemy; breakdown: ScoreBreakdown };
   'enemy:hitCore': { enemy: Enemy; hpLeft: number };
   'command:mode': { active: boolean; buffer: string };
-  'command:cast': { id: CommandId; level: number; label: string };
+  'command:cast': { id: CommandId; level: number; label: string; targets?: Enemy[] };
   'command:fail': { reason: string };
-  'weapon:fire': { id: WeaponId; targets: Enemy[] };
-  'wave:start': { sector: number; wave: number; isBoss: boolean; bossName?: string };
-  'wave:clear': { sector: number; wave: number };
+  'level:up': { level: number };
+  'boss:spawn': { enemies: Enemy[] };
   'boss:phase': { enemy: Enemy; phaseIndex: number; totalPhases: number };
   'boss:chargeFail': { enemy: Enemy };
-  'perk:trigger': { id: string };
-  'score:pop': { angle: number; distance: number; text: string; sub?: string; color: string; big?: boolean };
+  'score:pop': {
+    enemyId?: number;
+    isBoss?: boolean;
+    angle: number;
+    distance: number;
+    text: string;
+    sub?: string;
+    color: string;
+    big?: boolean;
+  };
   'phase:change': { from: GamePhase; to: GamePhase };
   'run:restart': { seed: string };
   'fx:shockwave': { color: string; maxRadius?: number };
+  'fx:beam': { color: string; targets: Enemy[]; width?: number };
   'toast': { text: string; color?: string };
   'ui:dirty': void;
 }
