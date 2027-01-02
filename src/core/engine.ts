@@ -720,8 +720,8 @@ export class GameEngine {
     if (canSurge) {
       for (const e of this.enemies.slice()) {
         if (e.distance <= CONFIG.coreRadiusNorm) {
-          this.handleEnemyCoreImpact(e);
-          if (this.phase !== 'playing') break;
+          this.handleEnemyCoreImpact(e, true);
+          break;
         }
       }
     }
@@ -1165,7 +1165,7 @@ export class GameEngine {
     }
   }
 
-  private handleEnemyCoreImpact(enemy: Enemy): void {
+  private handleEnemyCoreImpact(enemy: Enemy, ignoreInvuln = false): void {
     const isBoss = enemy.kind === 'boss';
     if (!isBoss) {
       this.removeEnemy(enemy.id);
@@ -1178,7 +1178,7 @@ export class GameEngine {
 
     this.checkMimicShields();
 
-    if (this.coreInvulnTimer > 0) {
+    if (!ignoreInvuln && this.coreInvulnTimer > 0) {
       if (isBoss) {
         enemy.distance = CONFIG.bossCoreReboundDistance;
         enemy.stunTimer = 0.6;

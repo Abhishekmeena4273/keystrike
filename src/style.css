@@ -1643,3 +1643,46 @@ kbd {
   border-radius: 8px;
   padding: 8px;
 }
+
+/* ===== IN-GAME FEEDBACK MODAL ===== */
+.feedback-cats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.feedback-cat {
+  padding: 7px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.feedback-cat:hover {
+  border-color: var(--cyan);
+  color: var(--text);
+}
+
+.feedback-cat.active {
+  border-color: var(--cyan);
+  background: rgba(56, 189, 248, 0.14);
+  color: var(--cyan);
+}
+
+.feedback-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.74rem;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.feedback-check input {
+  accent-color: var(--cyan);
+}

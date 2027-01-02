@@ -14,6 +14,7 @@ export interface TitleExtraOptions {
   onOpenSkillTree?: () => void;
   onOpenCareer?: () => void;
   onOpenSettings?: () => void;
+  onOpenFeedback?: () => void;
   achievementCount?: number;
   achievementTotal?: number;
   skillPoints?: number;
@@ -83,6 +84,10 @@ export function renderTitleOverlay(
           <span><span class="k">[O]</span> SETTINGS</span>
           <span class="v" style="color:var(--muted);font-size:0.74rem">Themes & Audio</span>
         </div>
+        <div class="toggle-chip" data-action="feedback" style="grid-column: span 2">
+          <span><span class="k">[F]</span> FEEDBACK</span>
+          <span class="v" style="color:var(--muted);font-size:0.74rem">Bugs · Ideas · Balance</span>
+        </div>
       </div>
 
       <button class="start-btn" data-action="start">[ENTER] PLAY</button>
@@ -104,5 +109,6 @@ export function renderTitleOverlay(
   container.querySelector('[data-action="skills"]')?.addEventListener('click', () => extra.onOpenSkillTree?.());
   container.querySelector('[data-action="career"]')?.addEventListener('click', () => extra.onOpenCareer?.());
   container.querySelector('[data-action="settings"]')?.addEventListener('click', () => extra.onOpenSettings?.());
+  container.querySelector('[data-action="feedback"]')?.addEventListener('click', () => extra.onOpenFeedback?.());
   container.querySelector('[data-action="start"]')?.addEventListener('click', () => engine.startNewRun());
 }

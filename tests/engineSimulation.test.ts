@@ -169,4 +169,24 @@ describe('GameEngine endless loop & bug-fix regressions', () => {
     expect(engine.stats.typos).toBe(1);
     expect(engine.coreHp).toBe(hpBefore - 1);
   });
+
+  it('depletes health for each enemy slammed into core by rapid typo spam (never eaten by invuln)', () => {
+    const engine = new GameEngine(undefined, { seed: 'RAPID-TYPO-HP' });
+    engine.startNewRun('RAPID-TYPO-HP');
+    engine.enemies = [
+      { id: 1, kind: 'grunt', word: 'alpha', typedIndex: 0, angle: 0, distance: 0.14, speed: 0.03, maxHp: 1, hp: 1, basePoints: 20, stunTimer: 0, flashTimer: 0, hadTypo: false, spawnTime: 0, hitShake: 0 },
+      { id: 2, kind: 'grunt', word: 'beta', typedIndex: 0, angle: 2, distance: 0.15, speed: 0.03, maxHp: 1, hp: 1, basePoints: 20, stunTimer: 0, flashTimer: 0, hadTypo: false, spawnTime: 0, hitShake: 0 },
+      { id: 3, kind: 'grunt', word: 'gamma', typedIndex: 0, angle: 4, distance: 0.16, speed: 0.03, maxHp: 1, hp: 1, basePoints: 20, stunTimer: 0, flashTimer: 0, hadTypo: false, spawnTime: 0, hitShake: 0 },
+    ];
+
+    expect(engine.coreHp).toBe(3);
+
+    // Spam unmatched 'z' rapidly with zero time passing (all inside 0.5s invuln window)
+    for (let i = 0; i < 20 && engine.phase === 'playing'; i++) {
+      handleKeyInput(engine, { key: 'z' });
+    }
+
+    expect(engine.coreHp).toBe(0);
+    expect(engine.phase).toBe('summary');
+  });
 });

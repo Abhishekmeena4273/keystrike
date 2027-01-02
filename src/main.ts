@@ -21,6 +21,7 @@ import { renderHudOverlay } from './ui/hudOverlay';
 import { renderSummaryOverlay } from './ui/summaryOverlay';
 import { renderCareerOverlay } from './ui/careerOverlay';
 import { renderSettingsOverlay } from './ui/settingsOverlay';
+import { renderFeedbackOverlay } from './ui/feedbackOverlay';
 import { renderSkillTreeOverlay, stopSkillPreview } from './ui/skillTreeOverlay';
 import { applyTheme } from './render/themes';
 import type { SwitchProfileId } from './audio/switchProfiles';
@@ -84,6 +85,7 @@ let uiDirty = true;
 let hudTickAccum = 0;
 let careerOpen = false;
 let settingsOpen = false;
+let feedbackOpen = false;
 let skillTreeOpen = false;
 let selectedSkillId: CommandId = 'pulse';
 let lastFormula: string | null = null;
@@ -170,6 +172,29 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
+  if (feedbackOpen) {
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (tag === 'TEXTAREA' || tag === 'INPUT') {
+      if (e.key === 'Escape') {
+        feedbackOpen = false;
+        uiDirty = true;
+      }
+      return;
+    }
+    if (k === 'f' || e.key === 'Escape') {
+      e.preventDefault();
+      feedbackOpen = false;
+      uiDirty = true;
+    }
+    return;
+  }
+  if ((engine.phase === 'title' || engine.phase === 'summary' || engine.phase === 'paused') && k === 'f') {
+    e.preventDefault();
+    feedbackOpen = true;
+    uiDirty = true;
+    return;
+  }
+
   handleKeyInput(engine, e);
 });
 
@@ -186,7 +211,7 @@ function syncOverlays(): void {
   summaryLayer.classList.toggle('hidden', phase !== 'summary');
   modalLayer.classList.toggle(
     'hidden',
-    !skillTreeOpen && !settingsOpen && !careerOpen && phase !== 'paused'
+    !skillTreeOpen && !settingsOpen && !careerOpen && !feedbackOpen && phase !== 'paused'
   );
 
   if (phase === 'title') {
@@ -204,6 +229,10 @@ function syncOverlays(): void {
         settingsOpen = true;
         uiDirty = true;
       },
+      onOpenFeedback: () => {
+        feedbackOpen = true;
+        uiDirty = true;
+      },
       achievementCount: persistence.unlockedAchievements.length,
       achievementTotal: ACHIEVEMENTS.length,
       skillPoints: persistence.skillPoints,
@@ -218,10 +247,19 @@ function syncOverlays(): void {
       showFormulaStrip: true,
     });
   } else if (phase === 'summary') {
-    renderSummaryOverlay(summaryLayer, snap, engine, () => {
-      skillTreeOpen = true;
-      uiDirty = true;
-    });
+    renderSummaryOverlay(
+      summaryLayer,
+      snap,
+      engine,
+      () => {
+        skillTreeOpen = true;
+        uiDirty = true;
+      },
+      () => {
+        feedbackOpen = true;
+        uiDirty = true;
+      }
+    );
   }
 
   if (!skillTreeOpen) {
@@ -334,6 +372,19 @@ function syncOverlays(): void {
         uiDirty = true;
       },
     });
+  } else if (feedbackOpen) {
+    renderFeedbackOverlay(
+      modalLayer,
+      {
+        snap,
+        themeId: persistence.settings.themeId ?? 'midnight',
+        switchProfile: persistence.settings.switchProfile ?? 'thock',
+      },
+      () => {
+        feedbackOpen = false;
+        uiDirty = true;
+      }
+    );
   } else if (phase === 'paused') {
     modalLayer.innerHTML = `
       <div class="modal-backdrop">

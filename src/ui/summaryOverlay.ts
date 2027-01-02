@@ -5,7 +5,8 @@ export function renderSummaryOverlay(
   container: HTMLElement,
   snap: GameSnapshot,
   engine: GameEngine,
-  onOpenSkillTree?: () => void
+  onOpenSkillTree?: () => void,
+  onOpenFeedback?: () => void
 ): void {
   const s = snap.stats;
   const consistency = computeConsistency(s.wpmHistory);
@@ -100,8 +101,12 @@ export function renderSummaryOverlay(
           <div class="heatmap-row">${heatmapHtml}</div>
         </div>
 
-        <div style="display:flex;justify-content:space-between;align-items:center;padding-top:4px;gap:10px">
-          <button class="action-btn" data-action="title">[ESC] TITLE</button>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding-top:4px;gap:10px;flex-wrap:wrap">
+          <div style="display:flex;gap:10px;flex-wrap:wrap">
+            <button class="action-btn" data-action="title">[ESC] TITLE</button>
+            <button class="action-btn" data-action="feedback">[F] FEEDBACK</button>
+            <button class="action-btn" data-action="share">COPY RESULT</button>
+          </div>
           <div style="display:flex;gap:10px">
             <button class="action-btn gold" data-action="skills">[T] SKILL TREE</button>
             <button class="action-btn primary" data-action="restart">[ENTER] RUN IT BACK</button>
@@ -112,6 +117,49 @@ export function renderSummaryOverlay(
   `;
 
   container.querySelector('[data-action="title"]')?.addEventListener('click', () => engine.returnToTitle());
+  container.querySelector('[data-action="feedback"]')?.addEventListener('click', () => onOpenFeedback?.());
+  container.querySelector('[data-action="share"]')?.addEventListener('click', async (ev) => {
+    const btn = ev.currentTarget as HTMLButtonElement | null;
+    const modeLabel = s.isDaily ? `Daily ${s.seed}` : `Seed ${s.seed}`;
+    const url = typeof window !== 'undefined' ? window.location.href : '';
+    const text = [
+      `KEYSTRIKE · ${modeLabel}`,
+      `Score: ${s.score.toLocaleString()} · ${snap.netWpm} WPM · ${snap.accuracy}% ACC · LV.${s.levelReached} · ${s.kills} KO`,
+      url ? `Can you beat my run? ${url}` : 'Can you beat my run?',
+    ].join('\n');
+
+    let copied = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+
+    if (!copied && typeof document !== 'undefined') {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        copied = document.execCommand('copy');
+      } catch {
+        copied = false;
+      }
+      document.body.removeChild(ta);
+    }
+
+    if (btn) {
+      btn.textContent = copied ? 'COPIED ✓' : 'COPY FAILED';
+      window.setTimeout(() => {
+        if (btn.isConnected) btn.textContent = 'COPY RESULT';
+      }, 1800);
+    }
+  });
   container.querySelector('[data-action="skills"]')?.addEventListener('click', () => onOpenSkillTree?.());
   container.querySelector('[data-action="restart"]')?.addEventListener('click', () => engine.restartRun());
 }
